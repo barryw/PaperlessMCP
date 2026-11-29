@@ -202,13 +202,13 @@ public class PaperlessClient
             foreach (var tag in tagsExclude)
                 queryParams.Add("tags__id__none", tag.ToString());
 
-        if (correspondent.HasValue)
+        if (correspondent is > 0)
             queryParams["correspondent__id"] = correspondent.Value.ToString();
 
-        if (documentType.HasValue)
+        if (documentType is > 0)
             queryParams["document_type__id"] = documentType.Value.ToString();
 
-        if (storagePath.HasValue)
+        if (storagePath is > 0)
             queryParams["storage_path__id"] = storagePath.Value.ToString();
 
         if (createdAfter.HasValue)
@@ -223,7 +223,7 @@ public class PaperlessClient
         if (addedBefore.HasValue)
             queryParams["added__date__lt"] = addedBefore.Value.ToString("yyyy-MM-dd");
 
-        if (archiveSerialNumber.HasValue)
+        if (archiveSerialNumber is > 0)
             queryParams["archive_serial_number"] = archiveSerialNumber.Value.ToString();
 
         // Paperless-ngx owns the custom_field_query grammar and validates it, so pass it through verbatim.
