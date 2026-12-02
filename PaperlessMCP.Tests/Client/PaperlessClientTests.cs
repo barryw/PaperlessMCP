@@ -727,6 +727,56 @@ public class PaperlessClientTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateDocumentAsync_WithClearFlags_SendsExplicitNullsOnTheWire()
+    {
+        // Arrange
+        string? capturedBody = null;
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/42/")
+            .With(req =>
+            {
+                capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                return true;
+            })
+            .Respond("application/json", "{\"id\":42}");
+
+        // Act
+        await _factory.Client.UpdateDocumentAsync(42, new DocumentUpdateRequest
+        {
+            ClearCorrespondent = true,
+            ClearDocumentType = true,
+            ClearStoragePath = true
+        });
+
+        // Assert: Paperless unassigns a field only when it receives an explicit null.
+        capturedBody.Should().NotBeNullOrEmpty();
+        capturedBody.Should().Contain("\"correspondent\":null");
+        capturedBody.Should().Contain("\"document_type\":null");
+        capturedBody.Should().Contain("\"storage_path\":null");
+    }
+
+    [Fact]
+    public async Task UpdateDocumentAsync_WithoutClearFlags_OmitsNullFields()
+    {
+        // Arrange
+        string? capturedBody = null;
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/42/")
+            .With(req =>
+            {
+                capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                return true;
+            })
+            .Respond("application/json", "{\"id\":42}");
+
+        // Act
+        await _factory.Client.UpdateDocumentAsync(42, new DocumentUpdateRequest { Title = "Only title" });
+
+        // Assert: untouched fields must stay out of the PATCH body.
+        capturedBody.Should().Be("{\"title\":\"Only title\"}");
+    }
+
+    [Fact]
     public async Task BulkEditDocumentsAsync_SerializesInnerParametersWithRuntimeType()
     {
         // Arrange

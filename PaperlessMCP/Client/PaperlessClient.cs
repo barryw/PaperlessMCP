@@ -262,7 +262,15 @@ public class PaperlessClient
     /// </summary>
     public async Task<ApiResult<Document>> UpdateDocumentWithResultAsync(int id, DocumentUpdateRequest request, CancellationToken cancellationToken = default)
     {
-        return await PatchWithResultAsync<Document>($"api/documents/{id}/", request, cancellationToken).ConfigureAwait(false);
+        // JsonOptions uses WhenWritingNull, so a null property never reaches the wire. Paperless
+        // only unassigns correspondent / document_type / storage_path when it receives an explicit
+        // null, so those fields are added to the body by hand when the caller asked to clear them.
+        var body = JsonSerializer.SerializeToNode(request, JsonOptions)!.AsObject();
+        if (request.ClearCorrespondent) body["correspondent"] = null;
+        if (request.ClearDocumentType) body["document_type"] = null;
+        if (request.ClearStoragePath) body["storage_path"] = null;
+
+        return await PatchWithResultAsync<Document>($"api/documents/{id}/", body, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
