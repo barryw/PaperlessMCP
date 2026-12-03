@@ -1499,6 +1499,82 @@ public class DocumentToolsTests : IDisposable
         json.RootElement.GetProperty("result").GetProperty("title").GetString().Should().Be(title);
     }
 
+    [Theory]
+    [InlineData("correspondent", "correspondent")]
+    [InlineData("documentType", "document_type")]
+    [InlineData("storagePath", "storage_path")]
+    public async Task Update_WithMinusOne_SendsExplicitNullForThatFieldOnly(string toolArg, string wireField)
+    {
+        // Arrange
+        string? capturedBody = null;
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .With(req =>
+            {
+                capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                return true;
+            })
+            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Doc"));
+
+        // Act
+        var result = await DocumentTools.Update(
+            _factory.Client, 1,
+            correspondent: toolArg == "correspondent" ? -1 : null,
+            documentType: toolArg == "documentType" ? -1 : null,
+            storagePath: toolArg == "storagePath" ? -1 : null);
+
+        // Assert
+        JsonDocument.Parse(result).RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
+        capturedBody.Should().Be($"{{\"{wireField}\":null}}");
+    }
+
+    [Fact]
+    public async Task Update_WithMinusOneOnAllThree_SendsThreeNullsAndKeepsOtherFields()
+    {
+        // Arrange
+        string? capturedBody = null;
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .With(req =>
+            {
+                capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                return true;
+            })
+            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "New"));
+
+        // Act
+        await DocumentTools.Update(_factory.Client, 1, title: "New", correspondent: -1, documentType: -1, storagePath: -1);
+
+        // Assert
+        using var body = JsonDocument.Parse(capturedBody!);
+        var root = body.RootElement;
+        root.GetProperty("title").GetString().Should().Be("New");
+        root.GetProperty("correspondent").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("document_type").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("storage_path").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Update_WithPositiveIds_StillSendsTheIds()
+    {
+        // Arrange
+        string? capturedBody = null;
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .With(req =>
+            {
+                capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+                return true;
+            })
+            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Doc"));
+
+        // Act
+        await DocumentTools.Update(_factory.Client, 1, correspondent: 7, documentType: 8, storagePath: 9);
+
+        // Assert
+        capturedBody.Should().Be("{\"correspondent\":7,\"document_type\":8,\"storage_path\":9}");
+    }
+
     [Fact]
     public async Task Update_WithTitleOverLimit_ReturnsValidationErrorAndSendsNothing()
     {

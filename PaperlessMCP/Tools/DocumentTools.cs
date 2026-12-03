@@ -683,8 +683,11 @@ public static class DocumentTools
         {
             Title = title,
             Correspondent = correspondent == -1 ? null : correspondent,
+            ClearCorrespondent = correspondent == -1,
             DocumentType = documentType == -1 ? null : documentType,
+            ClearDocumentType = documentType == -1,
             StoragePath = storagePath == -1 ? null : storagePath,
+            ClearStoragePath = storagePath == -1,
             Tags = parsedTags,
             ArchiveSerialNumber = archiveSerialNumber,
             Created = ParseDate(created)

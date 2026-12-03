@@ -339,6 +339,22 @@ public record DocumentUpdateRequest
 
     [JsonPropertyName("created")]
     public DateTime? Created { get; init; }
+
+    /// <summary>
+    /// Send an explicit JSON null for <c>correspondent</c> so Paperless unassigns it.
+    /// The client serializes with WhenWritingNull, so a null <see cref="Correspondent"/>
+    /// alone is omitted from the PATCH body and leaves the field untouched.
+    /// </summary>
+    [JsonIgnore]
+    public bool ClearCorrespondent { get; init; }
+
+    /// <summary>Send an explicit JSON null for <c>document_type</c>.</summary>
+    [JsonIgnore]
+    public bool ClearDocumentType { get; init; }
+
+    /// <summary>Send an explicit JSON null for <c>storage_path</c>.</summary>
+    [JsonIgnore]
+    public bool ClearStoragePath { get; init; }
 }
 
 /// <summary>
