@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -170,7 +171,18 @@ public class PaperlessCompatibilityTests
         }
         finally
         {
-            if (documentId.HasValue) Assert.True(await client.DeleteDocumentAsync(documentId.Value));
+            if (documentId.HasValue)
+            {
+                // Paperless may briefly lock SQLite while finishing the async bulk edit.
+                ApiResult<bool> deletion = default;
+                for (var attempt = 0; attempt < 10; attempt++)
+                {
+                    deletion = await client.DeleteDocumentWithResultAsync(documentId.Value);
+                    if (deletion.IsSuccess || deletion.Error?.StatusCode != HttpStatusCode.BadRequest) break;
+                    if (attempt < 9) await Task.Delay(TimeSpan.FromSeconds(1));
+                }
+                Assert.True(deletion.IsSuccess, deletion.Error?.ToString());
+            }
             Assert.True(await client.DeleteTagAsync(tag.Id));
         }
     }
