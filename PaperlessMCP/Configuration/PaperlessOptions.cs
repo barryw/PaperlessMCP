@@ -9,9 +9,9 @@ public class PaperlessOptions
 
     /// <summary>
     /// Paperless-ngx REST API version requested via the <c>Accept</c> header.
-    /// Paperless-ngx 3.x supports versions 9 and 10; 10 is the current default.
+    /// Version 9 is supported by both Paperless-ngx 2.20.x and 3.x.
     /// </summary>
-    public const string ApiVersion = "10";
+    public const string ApiVersion = "9";
 
     /// <summary>
     /// Full <c>Accept</c> header value for Paperless-ngx API requests.
