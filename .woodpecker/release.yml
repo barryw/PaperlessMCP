@@ -62,6 +62,7 @@ steps:
       - apk add --no-cache git
       - |
         set -e
+        git config --global --add safe.directory "$CI_WORKSPACE"
 
         # Ensure we have all tags and history
         echo "=== Fetching tags and history ==="
@@ -239,6 +240,7 @@ steps:
         VERSION=$(cat .version)
         echo "Creating tag $TAG for version $VERSION"
 
+        git config --global --add safe.directory "$CI_WORKSPACE"
         git config user.email "ci@woodpecker.local"
         git config user.name "Woodpecker CI"
         git remote set-url origin "https://x-access-token:$GITHUB_TOKEN@github.com/barryw/PaperlessMCP.git"
@@ -268,6 +270,7 @@ steps:
         fi
 
         apk add --no-cache curl git
+        git config --global --add safe.directory "$CI_WORKSPACE"
 
         TAG=$(cat .tag)
         VERSION=$(cat .version)
