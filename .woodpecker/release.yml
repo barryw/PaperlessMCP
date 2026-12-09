@@ -263,38 +263,49 @@ steps:
         from_secret: github_token
     commands:
       - |
+        set -e
         BUMP_TYPE=$(cat .bump-type)
         if [ "$BUMP_TYPE" = "none" ]; then
           echo "No version bump, skipping release"
           exit 0
         fi
 
-        apk add --no-cache curl git
+        apk add --no-cache curl git jq
         git config --global --add safe.directory "$CI_WORKSPACE"
 
         TAG=$(cat .tag)
         VERSION=$(cat .version)
-        LATEST_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "v0.0.0")
+        LATEST_TAG=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
 
         echo "Creating GitHub release for $TAG"
 
-        # Generate changelog from commits
-        if [ "$LATEST_TAG" = "v0.0.0" ]; then
-          CHANGELOG=$(git log --pretty=format:"- %s" HEAD | head -20)
+        if [ -n "$LATEST_TAG" ]; then
+          NOTES_REQUEST=$(jq -n --arg tag "$TAG" --arg previous "$LATEST_TAG" \
+            '{tag_name: $tag, previous_tag_name: $previous}')
         else
-          CHANGELOG=$(git log --pretty=format:"- %s" "$LATEST_TAG..HEAD^" | head -20)
+          NOTES_REQUEST=$(jq -n --arg tag "$TAG" '{tag_name: $tag}')
         fi
 
-        # Escape JSON special characters
-        CHANGELOG_JSON=$(echo "$CHANGELOG" | sed 's/\\/\\\\/g' | sed 's/"/\\"/g' | sed ':a;N;$!ba;s/\n/\\n/g')
+        BODY=$(curl -fsS -X POST \
+          -H "Authorization: Bearer $GITHUB_TOKEN" \
+          -H "Accept: application/vnd.github+json" \
+          -H "Content-Type: application/json" \
+          https://api.github.com/repos/barryw/PaperlessMCP/releases/generate-notes \
+          -d "$NOTES_REQUEST" | jq -er '.body | select(length > 0)')
+        if ! printf '%s\n' "$BODY" | grep -q '^\* '; then
+          echo "Release notes contain no changes; refusing to publish empty changelog"
+          exit 1
+        fi
 
-        BODY="## What's Changed\n\n$CHANGELOG_JSON\n\n**Full Changelog**: https://github.com/barryw/PaperlessMCP/compare/$LATEST_TAG...$TAG"
-
-        curl -X POST \
-          -H "Authorization: token $GITHUB_TOKEN" \
-          -H "Accept: application/vnd.github.v3+json" \
+        RELEASE_REQUEST=$(jq -n --arg tag "$TAG" --arg name "Release $VERSION" \
+          --arg body "$BODY" \
+          '{tag_name: $tag, name: $name, body: $body, draft: false, prerelease: false}')
+        curl -fsS -X POST \
+          -H "Authorization: Bearer $GITHUB_TOKEN" \
+          -H "Accept: application/vnd.github+json" \
+          -H "Content-Type: application/json" \
           https://api.github.com/repos/barryw/PaperlessMCP/releases \
-          -d "{\"tag_name\":\"$TAG\",\"name\":\"Release $VERSION\",\"body\":\"$BODY\",\"draft\":false,\"prerelease\":false}"
+          -d "$RELEASE_REQUEST" > /dev/null
     depends_on: [git-tag]
 
   # Deploy to Kubernetes
