@@ -8,14 +8,14 @@ namespace PaperlessMCP.Tests.Configuration;
 public class PaperlessOptionsApiVersionTests
 {
     [Fact]
-    public void ApiVersion_IsPaperlessNgxDefaultApiVersion10()
+    public void ApiVersion_IsSharedByPaperlessNgx2And3()
     {
-        PaperlessOptions.ApiVersion.Should().Be("10");
-        PaperlessOptions.ApiAcceptHeader.Should().Be("application/json; version=10");
+        PaperlessOptions.ApiVersion.Should().Be("9");
+        PaperlessOptions.ApiAcceptHeader.Should().Be("application/json; version=9");
     }
 
     [Fact]
-    public void MockHttpClient_UsesApiAcceptHeaderVersion10()
+    public void MockHttpClient_UsesSharedApiAcceptHeader()
     {
         using var factory = new MockHttpClientFactory();
         factory.HttpClient.DefaultRequestHeaders.Accept.ToString()

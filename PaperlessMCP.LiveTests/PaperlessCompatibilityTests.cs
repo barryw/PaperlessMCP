@@ -1,0 +1,249 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using PaperlessMCP.Client;
+using PaperlessMCP.Configuration;
+using PaperlessMCP.Models.Correspondents;
+using PaperlessMCP.Models.CustomFields;
+using PaperlessMCP.Models.DocumentTypes;
+using PaperlessMCP.Models.Documents;
+using PaperlessMCP.Models.StoragePaths;
+using PaperlessMCP.Models.Tags;
+using Xunit;
+
+namespace PaperlessMCP.LiveTests;
+
+public class PaperlessCompatibilityTests
+{
+    [Fact]
+    public async Task ApiVersionAndMetadataOperationsWork()
+    {
+        using var http = await ConnectAsync();
+        var client = CreateClient(http);
+
+        using var response = await http.GetAsync("api/status/");
+        response.EnsureSuccessStatusCode();
+        Assert.True(int.Parse(response.Headers.GetValues("X-Api-Version").Single()) >=
+                    int.Parse(PaperlessOptions.ApiVersion));
+
+        var (online, version, error) = await client.PingAsync();
+        Assert.True(online, error);
+        Assert.StartsWith(Required("PAPERLESS_TEST_VERSION"), version);
+
+        Assert.NotNull(await client.GetTagsAsync());
+        Assert.NotNull(await client.GetCorrespondentsAsync());
+        Assert.NotNull(await client.GetDocumentTypesAsync());
+        Assert.NotNull(await client.GetStoragePathsAsync());
+        Assert.NotNull(await client.GetCustomFieldsAsync());
+        Assert.NotNull(await client.SearchDocumentsAsync());
+
+        var name = $"Compatibility {Guid.NewGuid():N}";
+        var tag = await client.CreateTagAsync(new TagCreateRequest { Name = name });
+        Assert.NotNull(tag);
+        try
+        {
+            Assert.Equal(name, (await client.GetTagAsync(tag.Id))?.Name);
+            Assert.Equal(name + " updated", (await client.UpdateTagAsync(tag.Id,
+                new TagUpdateRequest { Name = name + " updated" }))?.Name);
+        }
+        finally
+        {
+            Assert.True(await client.DeleteTagAsync(tag.Id));
+        }
+
+        var correspondent = await client.CreateCorrespondentAsync(new CorrespondentCreateRequest { Name = name });
+        Assert.NotNull(correspondent);
+        try
+        {
+            Assert.Equal(name, (await client.GetCorrespondentAsync(correspondent.Id))?.Name);
+            Assert.Equal(name + " updated", (await client.UpdateCorrespondentAsync(correspondent.Id,
+                new CorrespondentUpdateRequest { Name = name + " updated" }))?.Name);
+        }
+        finally
+        {
+            Assert.True(await client.DeleteCorrespondentAsync(correspondent.Id));
+        }
+
+        var documentType = await client.CreateDocumentTypeAsync(new DocumentTypeCreateRequest { Name = name });
+        Assert.NotNull(documentType);
+        try
+        {
+            Assert.Equal(name, (await client.GetDocumentTypeAsync(documentType.Id))?.Name);
+            Assert.Equal(name + " updated", (await client.UpdateDocumentTypeAsync(documentType.Id,
+                new DocumentTypeUpdateRequest { Name = name + " updated" }))?.Name);
+        }
+        finally
+        {
+            Assert.True(await client.DeleteDocumentTypeAsync(documentType.Id));
+        }
+
+        var storagePath = await client.CreateStoragePathAsync(new StoragePathCreateRequest
+        {
+            Name = name,
+            Path = "compatibility/{title}"
+        });
+        Assert.NotNull(storagePath);
+        try
+        {
+            Assert.Equal(name, (await client.GetStoragePathAsync(storagePath.Id))?.Name);
+            Assert.Equal(name + " updated", (await client.UpdateStoragePathAsync(storagePath.Id,
+                new StoragePathUpdateRequest { Name = name + " updated" }))?.Name);
+        }
+        finally
+        {
+            Assert.True(await client.DeleteStoragePathAsync(storagePath.Id));
+        }
+
+        var field = await client.CreateCustomFieldAsync(new CustomFieldCreateRequest
+        {
+            Name = name,
+            DataType = CustomFieldDataType.String
+        });
+        Assert.NotNull(field);
+        try
+        {
+            Assert.Equal(name, (await client.GetCustomFieldAsync(field.Id))?.Name);
+            Assert.Equal(name + " updated", (await client.UpdateCustomFieldAsync(field.Id,
+                new CustomFieldUpdateRequest { Name = name + " updated" }))?.Name);
+        }
+        finally
+        {
+            Assert.True(await client.DeleteCustomFieldAsync(field.Id));
+        }
+    }
+
+    [Fact]
+    public async Task DocumentOperationsWork()
+    {
+        using var http = await ConnectAsync();
+        var client = CreateClient(http);
+        var title = $"Compatibility {Guid.NewGuid():N}";
+        var tag = await client.CreateTagAsync(new TagCreateRequest { Name = title });
+        Assert.NotNull(tag);
+        int? documentId = null;
+        try
+        {
+            var taskId = await client.UploadDocumentAsync(CreatePdf(title), $"{Guid.NewGuid():N}.pdf",
+                new DocumentUploadRequest { Title = title });
+            Assert.False(string.IsNullOrWhiteSpace(taskId));
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            while (!timeout.IsCancellationRequested)
+            {
+                var documents = await client.SearchDocumentsAsync(cancellationToken: timeout.Token);
+                documentId = documents.Results.FirstOrDefault(d => d.Title == title)?.Id;
+                if (documentId.HasValue) break;
+                await Task.Delay(TimeSpan.FromSeconds(2), timeout.Token);
+            }
+            Assert.True(documentId.HasValue, $"Paperless did not consume document {taskId}");
+
+            var document = await client.GetDocumentAsync(documentId.Value);
+            Assert.Equal(title, document?.Title);
+            var updated = await client.UpdateDocumentAsync(documentId.Value,
+                new DocumentUpdateRequest { Title = title + " updated", Tags = [tag.Id] });
+            Assert.Equal(title + " updated", updated?.Title);
+            Assert.Contains(tag.Id, updated!.Tags);
+            Assert.Contains((await client.SearchDocumentsAsync(tags: [tag.Id])).Results,
+                result => result.Id == documentId.Value);
+
+            var (file, fileError) = await client.OpenDocumentFileAsync(documentId.Value, original: true);
+            Assert.True(file is not null, fileError);
+            await using (file!)
+            {
+                var (bytes, exceeded) = await file.ReadAtMostAsync(1024 * 1024);
+                Assert.False(exceeded);
+                Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(bytes));
+            }
+
+            var (success, bulkError) = await client.BulkEditDocumentsAsync([documentId.Value],
+                "remove_tag", new { tag = tag.Id });
+            Assert.True(success, bulkError);
+            using var bulkTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!bulkTimeout.IsCancellationRequested &&
+                   (await client.GetDocumentAsync(documentId.Value, bulkTimeout.Token))?.Tags.Contains(tag.Id) == true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1));
+            }
+            Assert.DoesNotContain(tag.Id, (await client.GetDocumentAsync(documentId.Value))!.Tags);
+        }
+        finally
+        {
+            if (documentId.HasValue) Assert.True(await client.DeleteDocumentAsync(documentId.Value));
+            Assert.True(await client.DeleteTagAsync(tag.Id));
+        }
+    }
+
+    private static PaperlessClient CreateClient(HttpClient http) => new(
+        http,
+        Options.Create(new PaperlessOptions { BaseUrl = Required("PAPERLESS_TEST_URL") }),
+        NullLogger<PaperlessClient>.Instance);
+
+    private static async Task<HttpClient> ConnectAsync()
+    {
+        var baseUrl = Required("PAPERLESS_TEST_URL").TrimEnd('/') + "/";
+        using var bootstrap = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(5) };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        string? lastError = null;
+        while (!timeout.IsCancellationRequested)
+        {
+            try
+            {
+                using var credentials = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["username"] = "admin",
+                    ["password"] = "integration-test"
+                });
+                using var response = await bootstrap.PostAsync("api/token/", credentials, timeout.Token);
+                if (response.IsSuccessStatusCode)
+                {
+                    using var body = await response.Content.ReadFromJsonAsync<JsonDocument>(timeout.Token);
+                    var token = body!.RootElement.GetProperty("token").GetString();
+                    Assert.False(string.IsNullOrWhiteSpace(token));
+                    var options = Options.Create(new PaperlessOptions { BaseUrl = baseUrl, ApiToken = token! });
+                    var http = new HttpClient(new PaperlessAuthHandler(options)
+                    {
+                        InnerHandler = new HttpClientHandler()
+                    }) { BaseAddress = new Uri(baseUrl) };
+                    http.DefaultRequestHeaders.Accept.ParseAdd(PaperlessOptions.ApiAcceptHeader);
+                    return http;
+                }
+                lastError = $"HTTP {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(timeout.Token)}";
+            }
+            catch (HttpRequestException ex) { lastError = ex.Message; }
+            catch (TaskCanceledException) when (!timeout.IsCancellationRequested) { lastError = "request timed out"; }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { break; }
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
+        throw new TimeoutException($"Paperless {baseUrl} did not become ready: {lastError}");
+    }
+
+    private static string Required(string name) =>
+        Environment.GetEnvironmentVariable(name) ?? throw new InvalidOperationException($"{name} is required");
+
+    private static byte[] CreatePdf(string title)
+    {
+        var content = $"BT /F1 12 Tf 20 100 Td ({title}) Tj ET";
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream"
+        ];
+        var pdf = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int>();
+        for (var i = 0; i < objects.Length; i++)
+        {
+            offsets.Add(pdf.Length);
+            pdf.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+        }
+        var xref = pdf.Length;
+        pdf.Append($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets) pdf.Append($"{offset:0000000000} 00000 n \n");
+        pdf.Append($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(pdf.ToString());
+    }
+}

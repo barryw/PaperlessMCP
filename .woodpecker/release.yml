@@ -14,6 +14,28 @@ clone:
       partial: false
       tags: true
 
+services:
+  - name: redis2
+    image: redis:7-alpine
+  - name: redis3
+    image: redis:7-alpine
+  - name: paperless2
+    image: ghcr.io/paperless-ngx/paperless-ngx:2.20.14
+    environment:
+      PAPERLESS_REDIS: redis://redis2:6379
+      PAPERLESS_DBENGINE: sqlite
+      PAPERLESS_SECRET_KEY: integration-test-secret-key-for-paperless-2
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD: integration-test
+  - name: paperless3
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1
+    environment:
+      PAPERLESS_REDIS: redis://redis3:6379
+      PAPERLESS_DBENGINE: sqlite
+      PAPERLESS_SECRET_KEY: integration-test-secret-key-for-paperless-3
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD: integration-test
+
 steps:
   # Determine next version based on conventional commits
   - name: calculate-version
@@ -118,6 +140,7 @@ steps:
     image: mcr.microsoft.com/dotnet/sdk:10.0
     commands:
       - |
+        set -e
         BUMP_TYPE=$(cat .bump-type)
         if [ "$BUMP_TYPE" = "none" ]; then
           echo "No version bump, building with current version"
@@ -131,6 +154,8 @@ steps:
           dotnet build -c Release /p:Version=$VERSION
           dotnet test -c Release /p:Version=$VERSION --logger "console;verbosity=detailed"
         fi
+        PAPERLESS_TEST_URL=http://paperless2:8000 PAPERLESS_TEST_VERSION=2.20.14 dotnet test PaperlessMCP.LiveTests/PaperlessMCP.LiveTests.csproj -c Release
+        PAPERLESS_TEST_URL=http://paperless3:8000 PAPERLESS_TEST_VERSION=3.5.1 dotnet test PaperlessMCP.LiveTests/PaperlessMCP.LiveTests.csproj -c Release
     depends_on: [calculate-version]
 
   # Package NuGet

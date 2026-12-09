@@ -78,6 +78,8 @@ All destructive operations require explicit confirmation. Bulk operations defaul
 
 2. **An MCP-compatible AI** (Claude Desktop, or anything speaking the protocol)
 
+PaperlessMCP requests Paperless API version 9. CI runs live API tests against Paperless-ngx 2.20.14 and 3.5.1, covering the version still used in our cluster and the current 3.x release.
+
 ### Option 1: Docker (Recommended)
 
 The fastest path from zero to talking to your documents.
