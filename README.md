@@ -339,6 +339,7 @@ Environment variables. That's it. No config files to manage.
 | `PAPERLESS_BASE_URL` | Yes | — | Your Paperless-ngx URL |
 | `PAPERLESS_API_TOKEN` | Yes | — | API token for authentication |
 | `MCP_PORT` | | `5000` | Port for Streamable HTTP mode |
+| `MCP_STATELESS` | | `false` | Serve each HTTP request without a stored MCP session. Stale `Mcp-Session-Id` headers are ignored so clients can continue after a server restart |
 | `MCP_RELAX_ACCEPT_HEADER` | | `false` | Normalize `/mcp` POST `Accept` headers for clients that cannot send both Streamable HTTP media types |
 | `MAX_PAGE_SIZE` | | `100` | Upper bound for paginated Paperless-ngx requests made by this server |
 | `HTTP_TIMEOUT_SECONDS` | | `30` | Timeout for requests to Paperless-ngx. Raise it if large full-text searches time out |

@@ -45,6 +45,7 @@ else
 {
     // HTTP transport for remote usage
     var builder = WebApplication.CreateBuilder(args);
+    var stateless = GetBool(builder.Configuration, "Mcp:Stateless", "MCP_STATELESS", defaultValue: false);
 
     ConfigureServices(builder.Services, builder.Configuration);
 
@@ -55,6 +56,7 @@ else
             // Disable idle timeout completely - sessions should never be killed due to inactivity
             // The SDK's IdleTrackingBackgroundService respects InfiniteTimeSpan to skip idle-based pruning
             options.IdleTimeout = Timeout.InfiniteTimeSpan;
+            options.Stateless = stateless;
         })
         .WithToolsFromAssembly()
         .WithRequestFilters(filters => filters.AddListToolsFilter(
@@ -66,6 +68,17 @@ else
     var port = app.Configuration.GetValue<int?>("Mcp:Port")
                ?? (Environment.GetEnvironmentVariable("MCP_PORT") is string portStr && int.TryParse(portStr, out var p) ? p : 5000);
     var relaxAcceptHeader = GetBool(app.Configuration, "Mcp:RelaxAcceptHeader", "MCP_RELAX_ACCEPT_HEADER", defaultValue: false);
+
+    if (stateless)
+    {
+        app.Use(async (context, next) =>
+        {
+            // Some clients keep sending their old session ID after a restart.
+            if (context.Request.Path.StartsWithSegments("/mcp"))
+                context.Request.Headers.Remove("Mcp-Session-Id");
+            await next().ConfigureAwait(false);
+        });
+    }
 
     if (relaxAcceptHeader)
     {
@@ -85,7 +98,7 @@ else
 
     app.MapMcp("/mcp");
 
-    app.Logger.LogInformation("PaperlessMCP server starting on port {Port} with infinite session timeout", port);
+    app.Logger.LogInformation("PaperlessMCP server starting on port {Port} in {Mode} mode", port, stateless ? "stateless" : "stateful");
     app.Logger.LogInformation("MCP endpoint available at: http://localhost:{Port}/mcp", port);
 
     await app.RunAsync($"http://0.0.0.0:{port}");
