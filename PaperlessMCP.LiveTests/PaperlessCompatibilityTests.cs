@@ -123,6 +123,7 @@ public class PaperlessCompatibilityTests
         var title = $"Compatibility {Guid.NewGuid():N}";
         var tag = await client.CreateTagAsync(new TagCreateRequest { Name = title });
         Assert.NotNull(tag);
+        CustomField? field = null;
         int? documentId = null;
         try
         {
@@ -168,6 +169,25 @@ public class PaperlessCompatibilityTests
                 await Task.Delay(TimeSpan.FromSeconds(1));
             }
             Assert.DoesNotContain(tag.Id, (await client.GetDocumentAsync(documentId.Value))!.Tags);
+
+            field = await client.CreateCustomFieldAsync(new CustomFieldCreateRequest
+            {
+                Name = title + " field",
+                DataType = CustomFieldDataType.String
+            });
+            Assert.NotNull(field);
+            var (fieldsUpdated, fieldsError) = await client.BulkEditDocumentsAsync([documentId.Value],
+                "modify_custom_fields", new { add_custom_fields = new Dictionary<int, string> { [field.Id] = "bulk-value" } });
+            Assert.True(fieldsUpdated, fieldsError);
+            using var fieldTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!fieldTimeout.IsCancellationRequested &&
+                   !(await client.GetDocumentAsync(documentId.Value, fieldTimeout.Token))!.CustomFields
+                       .Any(customField => customField.Field == field.Id && customField.Value?.ToString() == "bulk-value"))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), fieldTimeout.Token);
+            }
+            Assert.Contains((await client.GetDocumentAsync(documentId.Value))!.CustomFields,
+                customField => customField.Field == field.Id && customField.Value?.ToString() == "bulk-value");
         }
         finally
         {
@@ -183,6 +203,7 @@ public class PaperlessCompatibilityTests
                 }
                 Assert.True(deletion.IsSuccess, deletion.Error?.ToString());
             }
+            if (field is not null) Assert.True(await client.DeleteCustomFieldAsync(field.Id));
             Assert.True(await client.DeleteTagAsync(tag.Id));
         }
     }
