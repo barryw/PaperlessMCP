@@ -12,6 +12,7 @@ using PaperlessMCP.Models.DocumentTypes;
 using PaperlessMCP.Models.Documents;
 using PaperlessMCP.Models.StoragePaths;
 using PaperlessMCP.Models.Tags;
+using PaperlessMCP.Tools;
 using Xunit;
 
 namespace PaperlessMCP.LiveTests;
@@ -176,9 +177,12 @@ public class PaperlessCompatibilityTests
                 DataType = CustomFieldDataType.String
             });
             Assert.NotNull(field);
-            var (fieldsUpdated, fieldsError) = await client.BulkEditDocumentsAsync([documentId.Value],
-                "modify_custom_fields", new { add_custom_fields = new Dictionary<int, string> { [field.Id] = "bulk-value" } });
-            Assert.True(fieldsUpdated, fieldsError);
+            var fieldsResult = await DocumentTools.BulkUpdate(client, documentId.Value.ToString(),
+                "modify_custom_fields", dryRun: false, confirm: true,
+                customFields: JsonSerializer.SerializeToElement(
+                    new { add_custom_fields = new Dictionary<int, string> { [field.Id] = "bulk-value" } }));
+            using var fieldsResponse = JsonDocument.Parse(fieldsResult);
+            Assert.True(fieldsResponse.RootElement.GetProperty("ok").GetBoolean(), fieldsResult);
             using var fieldTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while (!fieldTimeout.IsCancellationRequested &&
                    !(await client.GetDocumentAsync(documentId.Value, fieldTimeout.Token))!.CustomFields

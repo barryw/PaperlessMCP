@@ -1253,6 +1253,27 @@ public class DocumentToolsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("{\"add_custom_fields\":{\"5\":\"ABC\"}}", "add_custom_fields", "remove_custom_fields")]
+    [InlineData("{\"remove_custom_fields\":[5]}", "remove_custom_fields", "add_custom_fields")]
+    public async Task BulkUpdate_ModifyCustomFields_FillsMissingOperationWithEmptyValue(
+        string json, string suppliedKey, string missingKey)
+    {
+        using var changes = JsonDocument.Parse(json);
+        _factory.MockHandler
+            .When(HttpMethod.Post, "https://paperless.example.com/api/documents/bulk_edit/")
+            .WithJsonContent<JsonElement>(body =>
+                body.GetProperty("parameters").GetProperty(suppliedKey).ValueKind is JsonValueKind.Object or JsonValueKind.Array &&
+                body.GetProperty("parameters").GetProperty(missingKey).GetRawText() ==
+                    (missingKey == "add_custom_fields" ? "{}" : "[]"))
+            .Respond("application/json", "{}");
+
+        var result = await DocumentTools.BulkUpdate(_factory.Client, "1", "modify_custom_fields",
+            dryRun: false, confirm: true, customFields: changes.RootElement);
+
+        JsonDocument.Parse(result).RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData("[]")]
     [InlineData("{}")]
     [InlineData("{\"unknown\":[]}")]

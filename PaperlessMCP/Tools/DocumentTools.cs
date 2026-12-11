@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ModelContextProtocol.Server;
 using PaperlessMCP.Client;
 using PaperlessMCP.Models.Common;
@@ -853,9 +854,15 @@ public static class DocumentTools
             "set_correspondent" => new { correspondent = value },
             "set_document_type" => new { document_type = value },
             "set_storage_path" => new { storage_path = value },
-            "modify_custom_fields" => customFields,
             _ => null
         };
+        if (operation == "modify_custom_fields")
+        {
+            var normalizedChanges = JsonNode.Parse(customFields!.Value.GetRawText())!.AsObject();
+            normalizedChanges.TryAdd("add_custom_fields", new JsonObject());
+            normalizedChanges.TryAdd("remove_custom_fields", new JsonArray());
+            parameters = normalizedChanges;
+        }
 
         var (success, bulkError) = await client.BulkEditDocumentsAsync(ids, operation, parameters).ConfigureAwait(false);
 
