@@ -175,6 +175,9 @@ steps:
         fi
         PAPERLESS_TEST_URL=http://paperless2:8000 PAPERLESS_TEST_VERSION=2.20.14 dotnet test PaperlessMCP.LiveTests/PaperlessMCP.LiveTests.csproj -c Release
         PAPERLESS_TEST_URL=http://paperless3:8000 PAPERLESS_TEST_VERSION=3.5.1 dotnet test PaperlessMCP.LiveTests/PaperlessMCP.LiveTests.csproj -c Release
+        if [ "$BUMP_TYPE" != "none" ]; then
+          dotnet publish PaperlessMCP/PaperlessMCP.csproj -c Release -o PaperlessMCP/publish -p:UseAppHost=false /p:Version="$VERSION"
+        fi
     depends_on: [calculate-version, paperless2, paperless3]
 
   # Package NuGet
@@ -194,7 +197,7 @@ steps:
         ls -la ./artifacts/
     depends_on: [build-and-test]
 
-  # Build each architecture without executing ARM64 binaries on the AMD64 runner.
+  # Package the same framework-dependent app into each native runtime image.
   - name: docker-amd64
     image: gcr.io/kaniko-project/executor:debug
     environment:
@@ -217,10 +220,9 @@ steps:
         echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USERNAME\",\"password\":\"$GHCR_TOKEN\"}}}" > /kaniko/.docker/config.json
         /kaniko/executor \
           --context="$CI_WORKSPACE/PaperlessMCP" \
-          --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile" \
+          --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile.release" \
           --destination="ghcr.io/barryw/paperlessmcp:v$VERSION-amd64" \
           --custom-platform=linux/amd64 \
-          --build-arg="BUILDPLATFORM=linux/amd64" \
           --build-arg="VERSION=$VERSION"
     depends_on: [build-and-test]
 
@@ -246,10 +248,9 @@ steps:
         echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USERNAME\",\"password\":\"$GHCR_TOKEN\"}}}" > /kaniko/.docker/config.json
         /kaniko/executor \
           --context="$CI_WORKSPACE/PaperlessMCP" \
-          --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile" \
+          --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile.release" \
           --destination="ghcr.io/barryw/paperlessmcp:v$VERSION-arm64" \
           --custom-platform=linux/arm64 \
-          --build-arg="BUILDPLATFORM=linux/amd64" \
           --build-arg="VERSION=$VERSION"
     depends_on: [build-and-test]
 
