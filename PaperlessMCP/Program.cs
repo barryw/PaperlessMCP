@@ -144,10 +144,12 @@ void ConfigureServices(IServiceCollection services, IConfiguration configuration
                                   ?? configuration.GetValue<string>("Paperless:OutboxDirectory")
                                   ?? PaperlessOptions.DefaultOutboxDirectory;
 
-        options.MaxInlineBase64Bytes = ParsingHelpers.ParsePositiveInt(
-            Environment.GetEnvironmentVariable("MAX_INLINE_BASE64_BYTES"),
-            configuration.GetValue<int?>("Paperless:MaxInlineBase64Bytes")
-                ?? PaperlessOptions.DefaultMaxInlineBase64Bytes);
+        options.MaxInlineBase64Bytes = ParsingHelpers.ParsePositiveMiB(
+            Environment.GetEnvironmentVariable("PAPERLESS_MCP_MAX_INLINE_MB"),
+            ParsingHelpers.ParsePositiveInt(
+                Environment.GetEnvironmentVariable("MAX_INLINE_BASE64_BYTES"),
+                configuration.GetValue<int?>("Paperless:MaxInlineBase64Bytes")
+                    ?? PaperlessOptions.DefaultMaxInlineBase64Bytes));
     });
 
     // Configure retry policy for transient errors

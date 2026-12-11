@@ -46,4 +46,12 @@ public static class ParsingHelpers
     {
         return int.TryParse(input, out var parsed) && parsed > 0 ? parsed : fallback;
     }
+
+    internal static int ParsePositiveMiB(string? input, int fallbackBytes)
+    {
+        const int bytesPerMiB = 1024 * 1024;
+        return int.TryParse(input, out var mib) && mib > 0 && mib <= int.MaxValue / bytesPerMiB
+            ? mib * bytesPerMiB
+            : fallbackBytes;
+    }
 }
