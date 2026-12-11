@@ -1233,6 +1233,54 @@ public class DocumentToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task BulkUpdate_ModifyCustomFields_SendsValuesAndRemovals()
+    {
+        using var changes = JsonDocument.Parse("""{"add_custom_fields":{"5":"ABC","6":42},"remove_custom_fields":[7]}""");
+        _factory.MockHandler
+            .When(HttpMethod.Post, "https://paperless.example.com/api/documents/bulk_edit/")
+            .WithJsonContent<JsonElement>(json =>
+                json.GetProperty("method").GetString() == "modify_custom_fields" &&
+                json.GetProperty("documents").EnumerateArray().Select(id => id.GetInt32()).SequenceEqual([1, 2]) &&
+                json.GetProperty("parameters").GetProperty("add_custom_fields").GetProperty("5").GetString() == "ABC" &&
+                json.GetProperty("parameters").GetProperty("add_custom_fields").GetProperty("6").GetInt32() == 42 &&
+                json.GetProperty("parameters").GetProperty("remove_custom_fields")[0].GetInt32() == 7)
+            .Respond("application/json", "{}");
+
+        var result = await DocumentTools.BulkUpdate(_factory.Client, "1,2", "modify_custom_fields",
+            dryRun: false, confirm: true, customFields: changes.RootElement);
+
+        JsonDocument.Parse(result).RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("{\"unknown\":[]}")]
+    [InlineData("{\"remove_custom_fields\":{}}")]
+    public async Task BulkUpdate_ModifyCustomFields_RejectsInvalidShape(string json)
+    {
+        using var changes = JsonDocument.Parse(json);
+
+        var result = await DocumentTools.BulkUpdate(_factory.Client, "1", "modify_custom_fields",
+            dryRun: false, confirm: true, customFields: changes.RootElement);
+
+        JsonDocument.Parse(result).RootElement.GetProperty("error").GetProperty("code").GetString()
+            .Should().Be("VALIDATION");
+    }
+
+    [Fact]
+    public async Task BulkUpdate_OtherOperation_RejectsCustomFieldChanges()
+    {
+        using var changes = JsonDocument.Parse("""{"remove_custom_fields":[7]}""");
+
+        var result = await DocumentTools.BulkUpdate(_factory.Client, "1", "add_tag",
+            value: 5, dryRun: false, confirm: true, customFields: changes.RootElement);
+
+        JsonDocument.Parse(result).RootElement.GetProperty("error").GetProperty("code").GetString()
+            .Should().Be("VALIDATION");
+    }
+
+    [Fact]
     public async Task BulkUpdate_WhenUpstreamFails_ReturnsErrorDetails()
     {
         // Arrange

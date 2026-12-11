@@ -779,10 +779,11 @@ public static class DocumentTools
     public static async Task<string> BulkUpdate(
         PaperlessClient client,
         [Description("Document IDs (comma-separated)")] string documentIds,
-        [Description("Operation: add_tag, remove_tag, set_correspondent, set_document_type, set_storage_path, delete, reprocess")] string operation,
+        [Description("Operation: add_tag, remove_tag, set_correspondent, set_document_type, set_storage_path, modify_custom_fields, delete, reprocess")] string operation,
         [Description("Parameter value (e.g., tag ID, correspondent ID)")] int? value = null,
         [Description("Dry run mode - shows what would change without applying")] bool dryRun = true,
-        [Description("Must be true to execute the operation")] bool confirm = false)
+        [Description("Must be true to execute the operation")] bool confirm = false,
+        [Description("For modify_custom_fields: object with add_custom_fields (field ID to value map or ID array) and/or remove_custom_fields (ID array)")] JsonElement? customFields = null)
     {
         var ids = ParseIntArray(documentIds);
 
@@ -796,12 +797,32 @@ public static class DocumentTools
             return JsonSerializer.Serialize(errorResponse);
         }
 
-        var validOperations = new[] { "add_tag", "remove_tag", "set_correspondent", "set_document_type", "set_storage_path", "delete", "reprocess" };
+        var validOperations = new[] { "add_tag", "remove_tag", "set_correspondent", "set_document_type", "set_storage_path", "modify_custom_fields", "delete", "reprocess" };
         if (!validOperations.Contains(operation))
         {
             var errorResponse = McpErrorResponse.Create(
                 ErrorCodes.Validation,
                 $"Invalid operation. Valid operations: {string.Join(", ", validOperations)}",
+                meta: new McpMeta { PaperlessBaseUrl = client.BaseUrl }
+            );
+            return JsonSerializer.Serialize(errorResponse);
+        }
+
+        var invalidCustomFields = operation == "modify_custom_fields"
+            ? customFields is not { ValueKind: JsonValueKind.Object } changes ||
+              !changes.EnumerateObject().Any() ||
+              changes.EnumerateObject().Any(property => property.Name switch
+              {
+                  "add_custom_fields" => property.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array),
+                  "remove_custom_fields" => property.Value.ValueKind != JsonValueKind.Array,
+                  _ => true
+              })
+            : customFields.HasValue;
+        if (invalidCustomFields)
+        {
+            var errorResponse = McpErrorResponse.Create(
+                ErrorCodes.Validation,
+                "customFields is only for modify_custom_fields and must contain add_custom_fields (object or array) and/or remove_custom_fields (array)",
                 meta: new McpMeta { PaperlessBaseUrl = client.BaseUrl }
             );
             return JsonSerializer.Serialize(errorResponse);
@@ -832,6 +853,7 @@ public static class DocumentTools
             "set_correspondent" => new { correspondent = value },
             "set_document_type" => new { document_type = value },
             "set_storage_path" => new { storage_path = value },
+            "modify_custom_fields" => customFields,
             _ => null
         };
 
