@@ -95,3 +95,12 @@ steps:
     when:
       - path:
           include: ['PaperlessMCP/Dockerfile', 'PaperlessMCP/Dockerfile.release', '.woodpecker/pr.yml', '.woodpecker/release.yml']
+
+  - name: crane-shell-check
+    image: gcr.io/go-containerregistry/crane:debug
+    entrypoint: ["/busybox/sh", "-c", "echo $CI_SCRIPT | base64 -d | /busybox/sh -e"]
+    commands:
+      - crane version
+    when:
+      - path:
+          include: ['.woodpecker/pr.yml', '.woodpecker/release.yml']
