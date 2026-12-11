@@ -99,6 +99,8 @@ docker run -d \
 
 > **Grab the version from the badge above.** The release pipeline also publishes `latest`, but pinning a versioned tag gives you a [reproducible deployment](https://vsupalov.com/docker-latest-tag/).
 
+Published images support `linux/amd64` and `linux/arm64`; Docker selects the matching variant for your host.
+
 Connect your MCP client to `http://localhost:5000/mcp` and start talking to your documents.
 
 The `paperless-outbox` volume is where `paperless_documents_export_to_outbox` writes exported files. Without it the exports stay inside the container and no other process can reach them — see [Sharing the outbox with another MCP server](#sharing-the-outbox-with-another-mcp-server).

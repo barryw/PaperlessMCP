@@ -194,8 +194,8 @@ steps:
         ls -la ./artifacts/
     depends_on: [build-and-test]
 
-  # Build and push Docker with Kaniko
-  - name: docker
+  # Build each architecture without executing ARM64 binaries on the AMD64 runner.
+  - name: docker-amd64
     image: gcr.io/kaniko-project/executor:debug
     environment:
       GHCR_USERNAME:
@@ -204,6 +204,7 @@ steps:
         from_secret: github_token
     commands:
       - |
+        set -e
         BUMP_TYPE=$(cat .bump-type)
         if [ "$BUMP_TYPE" = "none" ]; then
           echo "No version bump, skipping docker build"
@@ -211,16 +212,77 @@ steps:
         fi
 
         VERSION=$(cat .version)
-        echo "Building Docker image version: $VERSION"
+        echo "Building AMD64 Docker image version: $VERSION"
         mkdir -p /kaniko/.docker
         echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USERNAME\",\"password\":\"$GHCR_TOKEN\"}}}" > /kaniko/.docker/config.json
         /kaniko/executor \
           --context="$CI_WORKSPACE/PaperlessMCP" \
           --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile" \
-          --destination="ghcr.io/barryw/paperlessmcp:v$VERSION" \
-          --destination="ghcr.io/barryw/paperlessmcp:latest" \
+          --destination="ghcr.io/barryw/paperlessmcp:v$VERSION-amd64" \
+          --custom-platform=linux/amd64 \
+          --build-arg="BUILDPLATFORM=linux/amd64" \
           --build-arg="VERSION=$VERSION"
     depends_on: [build-and-test]
+
+  - name: docker-arm64
+    image: gcr.io/kaniko-project/executor:debug
+    environment:
+      GHCR_USERNAME:
+        from_secret: github_username
+      GHCR_TOKEN:
+        from_secret: github_token
+    commands:
+      - |
+        set -e
+        BUMP_TYPE=$(cat .bump-type)
+        if [ "$BUMP_TYPE" = "none" ]; then
+          echo "No version bump, skipping docker build"
+          exit 0
+        fi
+
+        VERSION=$(cat .version)
+        echo "Building ARM64 Docker image version: $VERSION"
+        mkdir -p /kaniko/.docker
+        echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USERNAME\",\"password\":\"$GHCR_TOKEN\"}}}" > /kaniko/.docker/config.json
+        /kaniko/executor \
+          --context="$CI_WORKSPACE/PaperlessMCP" \
+          --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile" \
+          --destination="ghcr.io/barryw/paperlessmcp:v$VERSION-arm64" \
+          --custom-platform=linux/arm64 \
+          --build-arg="BUILDPLATFORM=linux/amd64" \
+          --build-arg="VERSION=$VERSION"
+    depends_on: [build-and-test]
+
+  - name: docker-manifest
+    image: gcr.io/go-containerregistry/crane:debug
+    environment:
+      GHCR_USERNAME:
+        from_secret: github_username
+      GHCR_TOKEN:
+        from_secret: github_token
+    commands:
+      - |
+        set -e
+        BUMP_TYPE=$(cat .bump-type)
+        if [ "$BUMP_TYPE" = "none" ]; then
+          echo "No version bump, skipping docker manifest"
+          exit 0
+        fi
+
+        VERSION=$(cat .version)
+        IMAGE=ghcr.io/barryw/paperlessmcp
+        export DOCKER_CONFIG=/tmp/paperlessmcp-docker-config
+        mkdir -p "$DOCKER_CONFIG"
+        echo "{\"auths\":{\"ghcr.io\":{\"username\":\"$GHCR_USERNAME\",\"password\":\"$GHCR_TOKEN\"}}}" > "$DOCKER_CONFIG/config.json"
+        crane index append \
+          -m "$IMAGE:v$VERSION-amd64" \
+          -m "$IMAGE:v$VERSION-arm64" \
+          -t "$IMAGE:v$VERSION"
+        crane manifest "$IMAGE:v$VERSION" > /tmp/paperlessmcp-manifest.json
+        grep -Eq '"architecture"[[:space:]]*:[[:space:]]*"amd64"' /tmp/paperlessmcp-manifest.json
+        grep -Eq '"architecture"[[:space:]]*:[[:space:]]*"arm64"' /tmp/paperlessmcp-manifest.json
+        crane tag "$IMAGE:v$VERSION" latest
+    depends_on: [docker-amd64, docker-arm64]
 
   # Commit version.json, create git tag and push
   - name: git-tag
@@ -253,7 +315,7 @@ steps:
         # Create and push tag
         git tag -a "$TAG" -m "Release $VERSION"
         git push origin "$TAG"
-    depends_on: [package, docker]
+    depends_on: [package, docker-manifest]
 
   # Create GitHub release
   - name: release
@@ -353,4 +415,4 @@ steps:
         fi
 
         echo "Deployment complete!"
-    depends_on: [docker, release]
+    depends_on: [docker-manifest, release]
