@@ -69,6 +69,17 @@ else
                ?? (Environment.GetEnvironmentVariable("MCP_PORT") is string portStr && int.TryParse(portStr, out var p) ? p : 5000);
     var relaxAcceptHeader = GetBool(app.Configuration, "Mcp:RelaxAcceptHeader", "MCP_RELAX_ACCEPT_HEADER", defaultValue: false);
 
+    if (stateless)
+    {
+        app.Use(async (context, next) =>
+        {
+            // Some clients keep sending their old session ID after a restart.
+            if (context.Request.Path.StartsWithSegments("/mcp"))
+                context.Request.Headers.Remove("Mcp-Session-Id");
+            await next().ConfigureAwait(false);
+        });
+    }
+
     if (relaxAcceptHeader)
     {
         app.Use(async (context, next) =>
