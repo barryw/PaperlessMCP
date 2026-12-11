@@ -102,6 +102,33 @@ public class PaperlessClientTests : IDisposable
     }
 
     [Fact]
+    public async Task SearchDocumentsAsync_WithZeroIdFilters_OmitsThoseParams()
+    {
+        // Arrange: some MCP clients send 0 for omitted integer filters
+        _factory.MockHandler
+            .When(HttpMethod.Get, "https://paperless.example.com/api/documents/*")
+            .With(request =>
+            {
+                var qs = HttpUtility.ParseQueryString(request.RequestUri!.Query);
+                return qs["correspondent__id"] is null
+                    && qs["document_type__id"] is null
+                    && qs["storage_path__id"] is null
+                    && qs["archive_serial_number"] is null;
+            })
+            .Respond("application/json", TestFixtures.Documents.CreateSearchResultsJson(3));
+
+        // Act
+        var result = await _factory.Client.SearchDocumentsAsync(
+            correspondent: 0,
+            documentType: 0,
+            storagePath: 0,
+            archiveSerialNumber: 0);
+
+        // Assert: an unmatched query string 404s, which surfaces as an empty result
+        result.Count.Should().Be(3);
+    }
+
+    [Fact]
     public async Task SearchDocumentsAsync_WithCustomFieldQuery_SendsCustomFieldQueryParam()
     {
         // Arrange
