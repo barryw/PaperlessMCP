@@ -14,7 +14,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class CustomFieldTools
 {
-    [McpServerTool(Name = "paperless_custom_fields_list")]
+    [McpServerTool(Name = "paperless_custom_fields_list", ReadOnly = true, Destructive = false)]
     [Description("List all custom field definitions with pagination.")]
     public static async Task<string> List(
         PaperlessClient client,
@@ -38,7 +38,7 @@ public static class CustomFieldTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_custom_fields_get")]
+    [McpServerTool(Name = "paperless_custom_fields_get", ReadOnly = true, Destructive = false)]
     [Description("Get a custom field definition by its ID.")]
     public static async Task<string> Get(
         PaperlessClient client,
