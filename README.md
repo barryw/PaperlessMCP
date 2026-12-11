@@ -246,6 +246,8 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 | `paperless_documents_thumbnail` | Get thumbnail URL |
 | `paperless_documents_reprocess` | Re-run OCR on a document |
 
+For bulk custom fields, use `operation="modify_custom_fields"` and `customFields={"add_custom_fields":{"5":"value"},"remove_custom_fields":[6]}`. The existing dry-run and `confirm` rules still apply.
+
 </details>
 
 <details>
