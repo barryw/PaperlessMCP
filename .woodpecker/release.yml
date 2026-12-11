@@ -256,6 +256,7 @@ steps:
 
   - name: docker-manifest
     image: gcr.io/go-containerregistry/crane:debug
+    entrypoint: ["/busybox/sh", "-c", "echo $CI_SCRIPT | base64 -d | /busybox/sh -e"]
     environment:
       GHCR_USERNAME:
         from_secret: github_username
