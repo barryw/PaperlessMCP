@@ -76,4 +76,22 @@ steps:
       - dotnet test -c Release --logger "console;verbosity=detailed"
       - PAPERLESS_TEST_URL=http://paperless2:8000 PAPERLESS_TEST_VERSION=2.20.14 dotnet test PaperlessMCP.LiveTests/PaperlessMCP.LiveTests.csproj -c Release
       - PAPERLESS_TEST_URL=http://paperless3:8000 PAPERLESS_TEST_VERSION=3.5.1 dotnet test PaperlessMCP.LiveTests/PaperlessMCP.LiveTests.csproj -c Release
+      - dotnet publish PaperlessMCP/PaperlessMCP.csproj -c Release -o PaperlessMCP/publish -p:UseAppHost=false
     depends_on: [commitlint, paperless2, paperless3]
+
+  # Exercise ARM64 packaging on the AMD64 runner without publishing from pull requests.
+  - name: arm64-image-build
+    image: gcr.io/kaniko-project/executor:debug
+    commands:
+      - |
+        /kaniko/executor \
+          --context="$CI_WORKSPACE/PaperlessMCP" \
+          --dockerfile="$CI_WORKSPACE/PaperlessMCP/Dockerfile.release" \
+          --destination=example.invalid/paperlessmcp:arm64-check \
+          --custom-platform=linux/arm64 \
+          --no-push \
+          --no-push-cache
+    depends_on: [build-and-test]
+    when:
+      - path:
+          include: ['PaperlessMCP/Dockerfile', 'PaperlessMCP/Dockerfile.release', '.woodpecker/pr.yml', '.woodpecker/release.yml']
