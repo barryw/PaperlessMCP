@@ -14,7 +14,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class StoragePathTools
 {
-    [McpServerTool(Name = "paperless_storage_paths_list")]
+    [McpServerTool(Name = "paperless_storage_paths_list", ReadOnly = true, Destructive = false)]
     [Description("List all storage paths with pagination.")]
     public static async Task<string> List(
         PaperlessClient client,
@@ -39,7 +39,7 @@ public static class StoragePathTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_storage_paths_get")]
+    [McpServerTool(Name = "paperless_storage_paths_get", ReadOnly = true, Destructive = false)]
     [Description("Get a storage path by its ID.")]
     public static async Task<string> Get(
         PaperlessClient client,

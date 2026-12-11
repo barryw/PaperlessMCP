@@ -15,7 +15,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class DocumentTools
 {
-    [McpServerTool(Name = "paperless_documents_search")]
+    [McpServerTool(Name = "paperless_documents_search", ReadOnly = true, Destructive = false)]
     [Description("Search for documents with full-text search and filters. Supports pagination.")]
     public static async Task<string> Search(
         PaperlessClient client,
@@ -100,7 +100,7 @@ public static class DocumentTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_documents_get")]
+    [McpServerTool(Name = "paperless_documents_get", ReadOnly = true, Destructive = false)]
     [Description("Get a document by its ID.")]
     public static async Task<string> Get(
         PaperlessClient client,
@@ -125,7 +125,7 @@ public static class DocumentTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_documents_download")]
+    [McpServerTool(Name = "paperless_documents_download", ReadOnly = true, Destructive = false)]
     [Description("Get download URLs for a document's original file, preview, and thumbnail. Set returnBase64=true to also inline the file bytes as base64, but only for tiny files: use paperless_documents_export_to_outbox for anything real.")]
     public static async Task<string> Download(
         PaperlessClient client,
@@ -391,7 +391,7 @@ public static class DocumentTools
         }
     }
 
-    [McpServerTool(Name = "paperless_documents_preview")]
+    [McpServerTool(Name = "paperless_documents_preview", ReadOnly = true, Destructive = false)]
     [Description("Get the preview URL for a document.")]
     public static async Task<string> Preview(
         PaperlessClient client,
@@ -418,7 +418,7 @@ public static class DocumentTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_documents_thumbnail")]
+    [McpServerTool(Name = "paperless_documents_thumbnail", ReadOnly = true, Destructive = false)]
     [Description("Get the thumbnail URL for a document.")]
     public static async Task<string> Thumbnail(
         PaperlessClient client,

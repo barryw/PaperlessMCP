@@ -14,7 +14,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class TagTools
 {
-    [McpServerTool(Name = "paperless_tags_list")]
+    [McpServerTool(Name = "paperless_tags_list", ReadOnly = true, Destructive = false)]
     [Description("List all tags with pagination.")]
     public static async Task<string> List(
         PaperlessClient client,
@@ -39,7 +39,7 @@ public static class TagTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_tags_get")]
+    [McpServerTool(Name = "paperless_tags_get", ReadOnly = true, Destructive = false)]
     [Description("Get a tag by its ID.")]
     public static async Task<string> Get(
         PaperlessClient client,

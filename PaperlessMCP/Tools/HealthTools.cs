@@ -12,7 +12,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class HealthTools
 {
-    [McpServerTool(Name = "paperless_ping")]
+    [McpServerTool(Name = "paperless_ping", ReadOnly = true, Destructive = false)]
     [Description("Verify connectivity and authentication with the Paperless-ngx instance. Returns server version if available.")]
     public static async Task<string> Ping(PaperlessClient client)
     {
@@ -35,7 +35,7 @@ public static class HealthTools
         return JsonSerializer.Serialize(errorResponse);
     }
 
-    [McpServerTool(Name = "paperless_capabilities")]
+    [McpServerTool(Name = "paperless_capabilities", ReadOnly = true, Destructive = false)]
     [Description("Return supported API endpoints and detected Paperless-ngx version information.")]
     public static async Task<string> GetCapabilities(PaperlessClient client)
     {

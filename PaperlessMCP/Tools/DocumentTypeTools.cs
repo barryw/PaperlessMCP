@@ -14,7 +14,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class DocumentTypeTools
 {
-    [McpServerTool(Name = "paperless_document_types_list")]
+    [McpServerTool(Name = "paperless_document_types_list", ReadOnly = true, Destructive = false)]
     [Description("List all document types with pagination.")]
     public static async Task<string> List(
         PaperlessClient client,
@@ -39,7 +39,7 @@ public static class DocumentTypeTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_document_types_get")]
+    [McpServerTool(Name = "paperless_document_types_get", ReadOnly = true, Destructive = false)]
     [Description("Get a document type by its ID.")]
     public static async Task<string> Get(
         PaperlessClient client,

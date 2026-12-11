@@ -61,4 +61,29 @@ public class ToolNamingTests
         tags.TryGetProperty("type", out _).Should().BeFalse();
         tags.GetProperty("description").GetString().Should().Contain("integer array or comma-separated string");
     }
+
+    [Fact]
+    public void ReadOnlyTools_ExposeReadOnlyAnnotations()
+    {
+        var methods = typeof(PaperlessMCP.Tools.HealthTools).Assembly.GetTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.GetCustomAttribute<McpServerToolAttribute>() is not null);
+
+        foreach (var method in methods)
+        {
+            var tool = McpServerTool.Create(method, (object?)null).ProtocolTool;
+            var isReadOnly = tool.Name is "paperless_ping" or "paperless_capabilities"
+                or "paperless_documents_search" or "paperless_documents_download"
+                or "paperless_documents_preview" or "paperless_documents_thumbnail"
+                || tool.Name.EndsWith("_list") || tool.Name.EndsWith("_get");
+
+            if (isReadOnly)
+            {
+                tool.Annotations!.ReadOnlyHint.Should().BeTrue(because: tool.Name);
+                tool.Annotations.DestructiveHint.Should().BeFalse(because: tool.Name);
+            }
+            else
+                (tool.Annotations?.ReadOnlyHint ?? false).Should().BeFalse(because: tool.Name);
+        }
+    }
 }

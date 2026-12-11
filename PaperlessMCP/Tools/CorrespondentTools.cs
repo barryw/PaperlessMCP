@@ -14,7 +14,7 @@ namespace PaperlessMCP.Tools;
 [McpServerToolType]
 public static class CorrespondentTools
 {
-    [McpServerTool(Name = "paperless_correspondents_list")]
+    [McpServerTool(Name = "paperless_correspondents_list", ReadOnly = true, Destructive = false)]
     [Description("List all correspondents with pagination.")]
     public static async Task<string> List(
         PaperlessClient client,
@@ -39,7 +39,7 @@ public static class CorrespondentTools
         return JsonSerializer.Serialize(response);
     }
 
-    [McpServerTool(Name = "paperless_correspondents_get")]
+    [McpServerTool(Name = "paperless_correspondents_get", ReadOnly = true, Destructive = false)]
     [Description("Get a correspondent by its ID.")]
     public static async Task<string> Get(
         PaperlessClient client,
