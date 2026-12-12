@@ -50,7 +50,11 @@ public class PaperlessCompatibilityTests
         }
 
         var groupName = $"Compatibility group {Guid.NewGuid():N}";
-        using var groupCreate = await http.PostAsJsonAsync("api/groups/", new { name = groupName });
+        using var groupCreate = await http.PostAsJsonAsync("api/groups/", new
+        {
+            name = groupName,
+            permissions = Array.Empty<string>()
+        });
         groupCreate.EnsureSuccessStatusCode();
         using var groupBody = await groupCreate.Content.ReadFromJsonAsync<JsonDocument>();
         var groupId = groupBody!.RootElement.GetProperty("id").GetInt32();
