@@ -41,6 +41,34 @@ public class PaperlessCompatibilityTests
         Assert.NotNull(await client.GetCustomFieldsAsync());
         Assert.NotNull(await client.SearchDocumentsAsync());
 
+        var usersList = await UserGroupTools.ListUsers(client);
+        using (var usersResponse = JsonDocument.Parse(usersList))
+        {
+            Assert.True(usersResponse.RootElement.GetProperty("ok").GetBoolean(), usersList);
+            Assert.Contains(usersResponse.RootElement.GetProperty("result").EnumerateArray(),
+                user => user.GetProperty("username").GetString() == "admin");
+        }
+
+        var groupName = $"Compatibility group {Guid.NewGuid():N}";
+        using var groupCreate = await http.PostAsJsonAsync("api/groups/", new { name = groupName });
+        groupCreate.EnsureSuccessStatusCode();
+        using var groupBody = await groupCreate.Content.ReadFromJsonAsync<JsonDocument>();
+        var groupId = groupBody!.RootElement.GetProperty("id").GetInt32();
+        try
+        {
+            var groupsList = await UserGroupTools.ListGroups(client);
+            using var groupsResponse = JsonDocument.Parse(groupsList);
+            Assert.True(groupsResponse.RootElement.GetProperty("ok").GetBoolean(), groupsList);
+            Assert.Contains(groupsResponse.RootElement.GetProperty("result").EnumerateArray(),
+                group => group.GetProperty("id").GetInt32() == groupId &&
+                         group.GetProperty("name").GetString() == groupName);
+        }
+        finally
+        {
+            using var groupDelete = await http.DeleteAsync($"api/groups/{groupId}/");
+            groupDelete.EnsureSuccessStatusCode();
+        }
+
         var name = $"Compatibility {Guid.NewGuid():N}";
         var tag = await client.CreateTagAsync(new TagCreateRequest { Name = name });
         Assert.NotNull(tag);

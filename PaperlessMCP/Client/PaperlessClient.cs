@@ -10,8 +10,10 @@ using PaperlessMCP.Models.Correspondents;
 using PaperlessMCP.Models.CustomFields;
 using PaperlessMCP.Models.Documents;
 using PaperlessMCP.Models.DocumentTypes;
+using PaperlessMCP.Models.Groups;
 using PaperlessMCP.Models.StoragePaths;
 using PaperlessMCP.Models.Tags;
+using PaperlessMCP.Models.Users;
 
 namespace PaperlessMCP.Client;
 
@@ -733,6 +735,18 @@ public class PaperlessClient
     {
         return await DeleteAsync($"api/storage_paths/{id}/", cancellationToken).ConfigureAwait(false);
     }
+
+    #endregion
+
+    #region Users and Groups
+
+    public Task<ApiResult<PaginatedResult<PaperlessUser>>> GetUsersAsync(int page = 1, int? pageSize = null, CancellationToken cancellationToken = default) =>
+        GetWithResultAsync<PaginatedResult<PaperlessUser>>(
+            $"api/users/?page={page}&page_size={GetEffectivePageSize(pageSize)}", cancellationToken);
+
+    public Task<ApiResult<PaginatedResult<PaperlessGroup>>> GetGroupsAsync(int page = 1, int? pageSize = null, CancellationToken cancellationToken = default) =>
+        GetWithResultAsync<PaginatedResult<PaperlessGroup>>(
+            $"api/groups/?page={page}&page_size={GetEffectivePageSize(pageSize)}", cancellationToken);
 
     #endregion
 

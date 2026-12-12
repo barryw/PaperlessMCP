@@ -323,6 +323,16 @@ For bulk custom fields, use `operation="modify_custom_fields"` and `customFields
 </details>
 
 <details>
+<summary><strong>Users &amp; Groups</strong> — find IDs for document permissions</summary>
+
+| Tool | What it does |
+|------|--------------|
+| `paperless_users_list` | List visible users with IDs, usernames, and display names |
+| `paperless_groups_list` | List visible groups with IDs and names |
+
+</details>
+
+<details>
 <summary><strong>Health</strong> — is it alive?</summary>
 
 | Tool | What it does |
