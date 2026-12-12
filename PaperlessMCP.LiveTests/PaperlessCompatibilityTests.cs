@@ -106,6 +106,11 @@ public class PaperlessCompatibilityTests
         Assert.NotNull(field);
         try
         {
+            var listedFields = await CustomFieldTools.List(client);
+            using var listResponse = JsonDocument.Parse(listedFields);
+            Assert.True(listResponse.RootElement.GetProperty("ok").GetBoolean(), listedFields);
+            Assert.Contains(listResponse.RootElement.GetProperty("result").EnumerateArray(),
+                item => item.GetProperty("id").GetInt32() == field.Id);
             Assert.Equal(name, (await client.GetCustomFieldAsync(field.Id))?.Name);
             Assert.Equal(name + " updated", (await client.UpdateCustomFieldAsync(field.Id,
                 new CustomFieldUpdateRequest { Name = name + " updated" }))?.Name);
@@ -192,6 +197,12 @@ public class PaperlessCompatibilityTests
             }
             Assert.Contains((await client.GetDocumentAsync(documentId.Value))!.CustomFields,
                 customField => customField.Field == field.Id && customField.Value?.ToString() == "bulk-value");
+
+            var assignment = await CustomFieldTools.Assign(client, documentId.Value, field.Id, "assigned-value");
+            using var assignmentResponse = JsonDocument.Parse(assignment);
+            Assert.True(assignmentResponse.RootElement.GetProperty("ok").GetBoolean(), assignment);
+            Assert.Contains((await client.GetDocumentAsync(documentId.Value))!.CustomFields,
+                customField => customField.Field == field.Id && customField.Value?.ToString() == "assigned-value");
         }
         finally
         {
