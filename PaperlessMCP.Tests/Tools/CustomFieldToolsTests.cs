@@ -41,6 +41,22 @@ public class CustomFieldToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task List_WhenUpstreamRejectsRequest_ReturnsErrorDetails()
+    {
+        _factory.MockHandler
+            .When(HttpMethod.Get, "https://paperless.example.com/api/custom_fields/*")
+            .Respond(HttpStatusCode.Forbidden, "application/json", """{"detail":"Permission denied"}""");
+
+        var result = await CustomFieldTools.List(_factory.Client);
+
+        using var json = JsonDocument.Parse(result);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeFalse();
+        json.RootElement.GetProperty("error").GetProperty("code").GetString().Should().Be("UPSTREAM_ERROR");
+        json.RootElement.GetProperty("error").GetProperty("details")
+            .GetProperty("status_code").GetInt32().Should().Be(403);
+    }
+
+    [Fact]
     public async Task Get_WhenExists_ReturnsCustomField()
     {
         // Arrange
@@ -300,7 +316,15 @@ public class CustomFieldToolsTests : IDisposable
         // Arrange
         _factory.SetupGet("api/documents/1/", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
         _factory.SetupGet("api/custom_fields/1/", TestFixtures.CustomFields.CreateCustomFieldJson(1, "Invoice Number"));
-        _factory.SetupPatch("api/documents/1/", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
+        _factory.MockHandler
+            .When(HttpMethod.Post, "https://paperless.example.com/api/documents/bulk_edit/")
+            .WithJsonContent<JsonElement>(json =>
+                json.GetProperty("method").GetString() == "modify_custom_fields" &&
+                json.GetProperty("documents")[0].GetInt32() == 1 &&
+                json.GetProperty("parameters").GetProperty("add_custom_fields")
+                    .GetProperty("1").GetString() == "INV-001" &&
+                json.GetProperty("parameters").GetProperty("remove_custom_fields").GetArrayLength() == 0)
+            .Respond(HttpStatusCode.OK);
 
         // Act
         var result = await CustomFieldTools.Assign(_factory.Client, documentId: 1, fieldId: 1, value: "INV-001");
@@ -310,6 +334,7 @@ public class CustomFieldToolsTests : IDisposable
         json.RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
         json.RootElement.GetProperty("result").GetProperty("document_id").GetInt32().Should().Be(1);
         json.RootElement.GetProperty("result").GetProperty("field_id").GetInt32().Should().Be(1);
+        json.RootElement.GetProperty("result").GetProperty("queued").GetBoolean().Should().BeTrue();
     }
 
     [Fact]
@@ -334,11 +359,11 @@ public class CustomFieldToolsTests : IDisposable
         _factory.SetupGet("api/documents/1/", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
         _factory.SetupGet("api/custom_fields/1/", TestFixtures.CustomFields.CreateCustomFieldJson(1, "Related Documents", "documentlink"));
         _factory.MockHandler
-            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .When(HttpMethod.Post, "https://paperless.example.com/api/documents/bulk_edit/")
             .WithJsonContent<JsonElement>(json =>
-                json.GetProperty("custom_fields")[0].GetProperty("value").EnumerateArray()
+                json.GetProperty("parameters").GetProperty("add_custom_fields").GetProperty("1").EnumerateArray()
                     .Select(v => v.GetInt32()).SequenceEqual([3, 7, 12]))
-            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
+            .Respond(HttpStatusCode.OK);
 
         // Act
         var result = await CustomFieldTools.Assign(_factory.Client, documentId: 1, fieldId: 1, value: "3, 7, 12");
@@ -351,25 +376,33 @@ public class CustomFieldToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task Assign_DocumentLinkField_WithInvalidId_OmitsValue()
+    public async Task Assign_DocumentLinkField_WithInvalidId_ReturnsValidationError()
     {
-        // Arrange: an unparsable ID yields a null value, and the client's serializer
-        // (DefaultIgnoreCondition = WhenWritingNull) omits null properties entirely.
         _factory.SetupGet("api/documents/1/", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
         _factory.SetupGet("api/custom_fields/1/", TestFixtures.CustomFields.CreateCustomFieldJson(1, "Related Documents", "documentlink"));
-        _factory.MockHandler
-            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
-            .WithJsonContent<JsonElement>(json =>
-                !json.GetProperty("custom_fields")[0].TryGetProperty("value", out _))
-            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
 
-        // Act
         var result = await CustomFieldTools.Assign(_factory.Client, documentId: 1, fieldId: 1, value: "3, abc");
 
-        // Assert
         var json = JsonDocument.Parse(result);
-        json.RootElement.GetProperty("ok").GetBoolean().Should().BeTrue("because response was {0}", result);
-        json.RootElement.GetProperty("result").GetProperty("value").ValueKind.Should().Be(JsonValueKind.Null);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeFalse();
+        json.RootElement.GetProperty("error").GetProperty("code").GetString().Should().Be("VALIDATION");
+    }
+
+    [Fact]
+    public async Task Assign_WhenBulkEditFails_ReturnsUpstreamDetails()
+    {
+        _factory.SetupGet("api/documents/1/", TestFixtures.Documents.CreateDocumentJson(1, "Test Doc"));
+        _factory.SetupGet("api/custom_fields/1/", TestFixtures.CustomFields.CreateCustomFieldJson(1, "Invoice Number"));
+        _factory.MockHandler
+            .When(HttpMethod.Post, "https://paperless.example.com/api/documents/bulk_edit/")
+            .Respond(HttpStatusCode.Forbidden, "application/json", """{"detail":"Permission denied"}""");
+
+        var result = await CustomFieldTools.Assign(_factory.Client, 1, 1, "INV-001");
+
+        using var json = JsonDocument.Parse(result);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeFalse();
+        json.RootElement.GetProperty("error").GetProperty("message").GetString()
+            .Should().Contain("Permission denied");
     }
 
     [Fact]

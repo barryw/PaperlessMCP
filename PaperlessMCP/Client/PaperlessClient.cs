@@ -740,12 +740,17 @@ public class PaperlessClient
 
     public async Task<PaginatedResult<CustomField>> GetCustomFieldsAsync(int page = 1, int? pageSize = null, CancellationToken cancellationToken = default)
     {
+        var result = await GetCustomFieldsWithResultAsync(page, pageSize, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess ? result.Value! : new PaginatedResult<CustomField>();
+    }
+
+    public async Task<ApiResult<PaginatedResult<CustomField>>> GetCustomFieldsWithResultAsync(int page = 1, int? pageSize = null, CancellationToken cancellationToken = default)
+    {
         var queryParams = HttpUtility.ParseQueryString(string.Empty);
         queryParams["page"] = page.ToString();
         queryParams["page_size"] = GetEffectivePageSize(pageSize).ToString();
 
-        return await GetAsync<PaginatedResult<CustomField>>($"api/custom_fields/?{queryParams}", cancellationToken).ConfigureAwait(false)
-               ?? new PaginatedResult<CustomField>();
+        return await GetWithResultAsync<PaginatedResult<CustomField>>($"api/custom_fields/?{queryParams}", cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<CustomField?> GetCustomFieldAsync(int id, CancellationToken cancellationToken = default)
