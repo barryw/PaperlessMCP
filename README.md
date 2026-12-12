@@ -45,7 +45,7 @@ Tools covering:
 - **Custom Fields** — add your own metadata (dates, amounts, URLs, etc.)
 - **Workflows** — inspect and change triggers and actions
 
-All destructive operations require explicit confirmation. Bulk operations default to dry-run mode, so AI can't nuke your archive by accident.
+Delete tools require explicit confirmation. Bulk operations default to dry-run mode, so AI can't nuke your archive by accident.
 
 ---
 
