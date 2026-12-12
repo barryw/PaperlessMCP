@@ -41,6 +41,31 @@ public class PaperlessCompatibilityTests
         Assert.NotNull(await client.GetCustomFieldsAsync());
         Assert.NotNull(await client.SearchDocumentsAsync());
 
+        var usersList = await UserGroupTools.ListUsers(client);
+        using (var usersResponse = JsonDocument.Parse(usersList))
+        {
+            Assert.True(usersResponse.RootElement.GetProperty("ok").GetBoolean(), usersList);
+            Assert.Contains(usersResponse.RootElement.GetProperty("result").EnumerateArray(),
+                user => user.GetProperty("username").GetString() == "admin");
+        }
+
+        var groupName = $"Compatibility group {Guid.NewGuid():N}";
+        var groupId = await CreateGroupAsync(http, groupName);
+        try
+        {
+            var groupsList = await UserGroupTools.ListGroups(client);
+            using var groupsResponse = JsonDocument.Parse(groupsList);
+            Assert.True(groupsResponse.RootElement.GetProperty("ok").GetBoolean(), groupsList);
+            Assert.Contains(groupsResponse.RootElement.GetProperty("result").EnumerateArray(),
+                group => group.GetProperty("id").GetInt32() == groupId &&
+                         group.GetProperty("name").GetString() == groupName);
+        }
+        finally
+        {
+            using var groupDelete = await http.DeleteAsync($"api/groups/{groupId}/");
+            groupDelete.EnsureSuccessStatusCode();
+        }
+
         var name = $"Compatibility {Guid.NewGuid():N}";
         var tag = await client.CreateTagAsync(new TagCreateRequest { Name = name });
         Assert.NotNull(tag);
@@ -245,6 +270,19 @@ public class PaperlessCompatibilityTests
         http,
         Options.Create(new PaperlessOptions { BaseUrl = Required("PAPERLESS_TEST_URL") }),
         NullLogger<PaperlessClient>.Instance);
+
+    private static async Task<int> CreateGroupAsync(HttpClient http, string name)
+    {
+        using var body = new StringContent(JsonSerializer.Serialize(new
+        {
+            name,
+            permissions = Array.Empty<string>()
+        }), Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync("api/groups/", body);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        using var group = await response.Content.ReadFromJsonAsync<JsonDocument>();
+        return group!.RootElement.GetProperty("id").GetInt32();
+    }
 
     private static async Task<HttpClient> ConnectAsync()
     {
