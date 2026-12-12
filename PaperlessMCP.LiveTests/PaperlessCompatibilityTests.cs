@@ -106,6 +106,11 @@ public class PaperlessCompatibilityTests
         Assert.NotNull(field);
         try
         {
+            var listedFields = await CustomFieldTools.List(client);
+            using var listResponse = JsonDocument.Parse(listedFields);
+            Assert.True(listResponse.RootElement.GetProperty("ok").GetBoolean(), listedFields);
+            Assert.Contains(listResponse.RootElement.GetProperty("result").EnumerateArray(),
+                item => item.GetProperty("id").GetInt32() == field.Id);
             Assert.Equal(name, (await client.GetCustomFieldAsync(field.Id))?.Name);
             Assert.Equal(name + " updated", (await client.UpdateCustomFieldAsync(field.Id,
                 new CustomFieldUpdateRequest { Name = name + " updated" }))?.Name);
@@ -125,6 +130,7 @@ public class PaperlessCompatibilityTests
         var tag = await client.CreateTagAsync(new TagCreateRequest { Name = title });
         Assert.NotNull(tag);
         CustomField? field = null;
+        CustomField? assignedField = null;
         int? documentId = null;
         try
         {
@@ -192,6 +198,28 @@ public class PaperlessCompatibilityTests
             }
             Assert.Contains((await client.GetDocumentAsync(documentId.Value))!.CustomFields,
                 customField => customField.Field == field.Id && customField.Value?.ToString() == "bulk-value");
+
+            assignedField = await client.CreateCustomFieldAsync(new CustomFieldCreateRequest
+            {
+                Name = title + " assigned field",
+                DataType = CustomFieldDataType.String
+            });
+            Assert.NotNull(assignedField);
+            var assignment = await CustomFieldTools.Assign(client, documentId.Value, assignedField.Id, "assigned-value");
+            using var assignmentResponse = JsonDocument.Parse(assignment);
+            Assert.True(assignmentResponse.RootElement.GetProperty("ok").GetBoolean(), assignment);
+            using var assignTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!assignTimeout.IsCancellationRequested &&
+                   !(await client.GetDocumentAsync(documentId.Value, assignTimeout.Token))!.CustomFields
+                       .Any(customField => customField.Field == assignedField.Id && customField.Value?.ToString() == "assigned-value"))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), assignTimeout.Token);
+            }
+            var assignedDocument = (await client.GetDocumentAsync(documentId.Value))!;
+            Assert.Contains(assignedDocument.CustomFields,
+                customField => customField.Field == assignedField.Id && customField.Value?.ToString() == "assigned-value");
+            Assert.Contains(assignedDocument.CustomFields,
+                customField => customField.Field == field.Id && customField.Value?.ToString() == "bulk-value");
         }
         finally
         {
@@ -208,6 +236,7 @@ public class PaperlessCompatibilityTests
                 Assert.True(deletion.IsSuccess, deletion.Error?.ToString());
             }
             if (field is not null) Assert.True(await client.DeleteCustomFieldAsync(field.Id));
+            if (assignedField is not null) Assert.True(await client.DeleteCustomFieldAsync(assignedField.Id));
             Assert.True(await client.DeleteTagAsync(tag.Id));
         }
     }

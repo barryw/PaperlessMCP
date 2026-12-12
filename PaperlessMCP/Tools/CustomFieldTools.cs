@@ -4,7 +4,6 @@ using ModelContextProtocol.Server;
 using PaperlessMCP.Client;
 using PaperlessMCP.Models.Common;
 using PaperlessMCP.Models.CustomFields;
-using PaperlessMCP.Models.Documents;
 
 namespace PaperlessMCP.Tools;
 
@@ -22,7 +21,18 @@ public static class CustomFieldTools
         [Description("Page size (default: 25, capped by MAX_PAGE_SIZE)")] int pageSize = 25)
     {
         var effectivePageSize = client.GetEffectivePageSize(pageSize);
-        var result = await client.GetCustomFieldsAsync(page, effectivePageSize).ConfigureAwait(false);
+        var listResult = await client.GetCustomFieldsWithResultAsync(page, effectivePageSize).ConfigureAwait(false);
+        if (!listResult.IsSuccess)
+        {
+            var error = listResult.Error!;
+            return JsonSerializer.Serialize(McpErrorResponse.Create(
+                ErrorCodes.UpstreamError,
+                $"Failed to list custom fields: {error.Message}",
+                new { status_code = (int)error.StatusCode, response_body = error.ResponseBody },
+                new McpMeta { PaperlessBaseUrl = client.BaseUrl }));
+        }
+
+        var result = listResult.Value!;
 
         var response = McpResponse<object>.Success(
             result.Results,
@@ -227,14 +237,14 @@ public static class CustomFieldTools
     }
 
     [McpServerTool(Name = "paperless_custom_fields_assign")]
-    [Description("Assign a custom field value to a document.")]
+    [Description("Queue assignment of a custom field value to a document without changing other custom fields.")]
     public static async Task<string> Assign(
         PaperlessClient client,
         [Description("Document ID")] int documentId,
         [Description("Custom field ID")] int fieldId,
         [Description("Value to assign (string, number, boolean, or date depending on field type; comma-separated document IDs for 'documentlink')")] string value)
     {
-        // Get current document to update its custom fields
+        // Verify document exists before queuing the edit.
         var document = await client.GetDocumentAsync(documentId).ConfigureAwait(false);
 
         if (document == null)
@@ -271,32 +281,27 @@ public static class CustomFieldTools
             _ => value
         };
 
-        // Update custom fields list
-        var customFields = document.CustomFields.ToList();
-        var existingIndex = customFields.FindIndex(cf => cf.Field == fieldId);
-
-        if (existingIndex >= 0)
+        if (parsedValue == null)
         {
-            customFields[existingIndex] = new DocumentCustomField { Field = fieldId, Value = parsedValue };
-        }
-        else
-        {
-            customFields.Add(new DocumentCustomField { Field = fieldId, Value = parsedValue });
+            return JsonSerializer.Serialize(McpErrorResponse.Create(
+                ErrorCodes.Validation,
+                $"Invalid value for custom field type {field.DataType}",
+                meta: new McpMeta { PaperlessBaseUrl = client.BaseUrl }));
         }
 
-        // Update document
-        var updateRequest = new DocumentUpdateRequest
-        {
-            CustomFields = customFields
-        };
+        // Paperless bulk edit changes only this field; PATCH requires resending every existing field.
+        var (success, bulkError) = await client.BulkEditDocumentsAsync([documentId], "modify_custom_fields",
+            new
+            {
+                add_custom_fields = new Dictionary<int, object> { [fieldId] = parsedValue },
+                remove_custom_fields = Array.Empty<int>()
+            }).ConfigureAwait(false);
 
-        var updatedDocument = await client.UpdateDocumentAsync(documentId, updateRequest).ConfigureAwait(false);
-
-        if (updatedDocument == null)
+        if (!success)
         {
             var errorResponse = McpErrorResponse.Create(
                 ErrorCodes.UpstreamError,
-                "Failed to assign custom field to document",
+                $"Failed to assign custom field to document: {bulkError}",
                 meta: new McpMeta { PaperlessBaseUrl = client.BaseUrl }
             );
             return JsonSerializer.Serialize(errorResponse);
@@ -309,7 +314,8 @@ public static class CustomFieldTools
                 field_id = fieldId,
                 field_name = field.Name,
                 value = parsedValue,
-                message = "Custom field assigned successfully"
+                queued = true,
+                message = "Custom field assignment queued"
             },
             new McpMeta { PaperlessBaseUrl = client.BaseUrl }
         );
