@@ -148,7 +148,8 @@ public class PaperlessClient
         int? pageSize = null,
         string? ordering = null,
         string? customFieldQuery = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool fullPerms = false)
     {
         var result = await SearchDocumentsWithResultAsync(
             query,
@@ -166,7 +167,8 @@ public class PaperlessClient
             pageSize,
             ordering,
             customFieldQuery,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            fullPerms).ConfigureAwait(false);
 
         return result.IsSuccess && result.Value != null
             ? result.Value
@@ -189,7 +191,8 @@ public class PaperlessClient
         int? pageSize = null,
         string? ordering = null,
         string? customFieldQuery = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool fullPerms = false)
     {
         var queryParams = HttpUtility.ParseQueryString(string.Empty);
 
@@ -238,6 +241,9 @@ public class PaperlessClient
         if (!string.IsNullOrEmpty(ordering))
             queryParams["ordering"] = ordering;
 
+        if (fullPerms)
+            queryParams["full_perms"] = "true";
+
         var url = $"api/documents/?{queryParams}";
         return await GetWithResultAsync<PaginatedResult<DocumentSearchResult>>(url, cancellationToken).ConfigureAwait(false);
     }
@@ -245,9 +251,10 @@ public class PaperlessClient
     /// <summary>
     /// Gets a document by ID.
     /// </summary>
-    public async Task<Document?> GetDocumentAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<Document?> GetDocumentAsync(int id, CancellationToken cancellationToken = default, bool fullPerms = false)
     {
-        return await GetAsync<Document>($"api/documents/{id}/", cancellationToken).ConfigureAwait(false);
+        var url = $"api/documents/{id}/" + (fullPerms ? "?full_perms=true" : string.Empty);
+        return await GetAsync<Document>(url, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -273,6 +280,30 @@ public class PaperlessClient
         if (request.ClearStoragePath) body["storage_path"] = null;
 
         return await PatchWithResultAsync<Document>($"api/documents/{id}/", body, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<ApiResult<Document>> SetDocumentPermissionsWithResultAsync(
+        int id,
+        int? owner = null,
+        int[]? viewUsers = null,
+        int[]? viewGroups = null,
+        int[]? changeUsers = null,
+        int[]? changeGroups = null,
+        CancellationToken cancellationToken = default)
+    {
+        var hasView = viewUsers is not null || viewGroups is not null;
+        var hasChange = changeUsers is not null || changeGroups is not null;
+        // Paperless leaves omitted permission collections untouched.
+        var request = new
+        {
+            owner,
+            set_permissions = hasView || hasChange ? new
+            {
+                view = hasView ? new { users = viewUsers, groups = viewGroups } : null,
+                change = hasChange ? new { users = changeUsers, groups = changeGroups } : null
+            } : null
+        };
+        return PatchWithResultAsync<Document>($"api/documents/{id}/", request, cancellationToken);
     }
 
     /// <summary>

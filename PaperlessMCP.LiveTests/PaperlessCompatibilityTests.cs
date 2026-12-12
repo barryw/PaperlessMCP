@@ -157,6 +157,7 @@ public class PaperlessCompatibilityTests
         CustomField? field = null;
         CustomField? assignedField = null;
         int? documentId = null;
+        int? permissionsGroupId = null;
         try
         {
             var taskId = await client.UploadDocumentAsync(CreatePdf(title), $"{Guid.NewGuid():N}.pdf",
@@ -181,6 +182,46 @@ public class PaperlessCompatibilityTests
             Assert.Contains(tag.Id, updated!.Tags);
             Assert.Contains((await client.SearchDocumentsAsync(tags: [tag.Id])).Results,
                 result => result.Id == documentId.Value);
+
+            var users = await client.GetUsersAsync();
+            Assert.True(users.IsSuccess, users.Error?.ToString());
+            var adminId = Assert.Single(users.Value!.Results, user => user.Username == "admin").Id;
+            permissionsGroupId = await CreateGroupAsync(http,
+                $"Compatibility permissions {Guid.NewGuid():N}");
+
+            var setView = await DocumentTools.SetPermissions(client, documentId.Value,
+                owner: adminId, viewUsers: [adminId], viewGroups: [permissionsGroupId.Value]);
+            using (var setViewResponse = JsonDocument.Parse(setView))
+                Assert.True(setViewResponse.RootElement.GetProperty("ok").GetBoolean(), setView);
+            var fullDocument = await client.GetDocumentAsync(documentId.Value, fullPerms: true);
+            Assert.Contains(adminId, fullDocument!.Permissions!.View.Users);
+            Assert.Contains(permissionsGroupId.Value, fullDocument.Permissions.View.Groups);
+
+            var setChange = await DocumentTools.SetPermissions(client, documentId.Value,
+                changeGroups: [permissionsGroupId.Value]);
+            using (var setChangeResponse = JsonDocument.Parse(setChange))
+                Assert.True(setChangeResponse.RootElement.GetProperty("ok").GetBoolean(), setChange);
+            fullDocument = await client.GetDocumentAsync(documentId.Value, fullPerms: true);
+            Assert.Contains(permissionsGroupId.Value, fullDocument!.Permissions!.View.Groups);
+            Assert.Contains(permissionsGroupId.Value, fullDocument.Permissions.Change.Groups);
+
+            var clearViewGroup = await DocumentTools.SetPermissions(client, documentId.Value, viewGroups: []);
+            using (var clearViewResponse = JsonDocument.Parse(clearViewGroup))
+                Assert.True(clearViewResponse.RootElement.GetProperty("ok").GetBoolean(), clearViewGroup);
+            fullDocument = await client.GetDocumentAsync(documentId.Value, fullPerms: true);
+            Assert.DoesNotContain(permissionsGroupId.Value, fullDocument!.Permissions!.View.Groups);
+            Assert.Contains(adminId, fullDocument.Permissions.View.Users);
+            Assert.Contains(permissionsGroupId.Value, fullDocument.Permissions.Change.Groups);
+
+            var searchWithPerms = await DocumentTools.Search(client, fullPerms: true);
+            using (var searchResponse = JsonDocument.Parse(searchWithPerms))
+            {
+                Assert.True(searchResponse.RootElement.GetProperty("ok").GetBoolean(), searchWithPerms);
+                var match = Assert.Single(searchResponse.RootElement.GetProperty("result").EnumerateArray(),
+                    item => item.GetProperty("id").GetInt32() == documentId.Value);
+                Assert.Contains(match.GetProperty("permissions").GetProperty("change").GetProperty("groups")
+                    .EnumerateArray(), group => group.GetInt32() == permissionsGroupId.Value);
+            }
 
             var (file, fileError) = await client.OpenDocumentFileAsync(documentId.Value, original: true);
             Assert.True(file is not null, fileError);
@@ -262,6 +303,11 @@ public class PaperlessCompatibilityTests
             }
             if (field is not null) Assert.True(await client.DeleteCustomFieldAsync(field.Id));
             if (assignedField is not null) Assert.True(await client.DeleteCustomFieldAsync(assignedField.Id));
+            if (permissionsGroupId.HasValue)
+            {
+                using var groupDelete = await http.DeleteAsync($"api/groups/{permissionsGroupId.Value}/");
+                groupDelete.EnsureSuccessStatusCode();
+            }
             Assert.True(await client.DeleteTagAsync(tag.Id));
         }
     }

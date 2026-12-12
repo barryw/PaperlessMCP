@@ -53,11 +53,33 @@ public record Document
     [JsonPropertyName("owner")]
     public int? Owner { get; init; }
 
+    [JsonPropertyName("permissions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DocumentPermissions? Permissions { get; init; }
+
     [JsonPropertyName("custom_fields")]
     public List<DocumentCustomField> CustomFields { get; init; } = [];
 
     [JsonPropertyName("notes")]
     public List<DocumentNote>? Notes { get; init; }
+}
+
+public record DocumentPermissions
+{
+    [JsonPropertyName("view")]
+    public DocumentPermissionGrantees View { get; init; } = new();
+
+    [JsonPropertyName("change")]
+    public DocumentPermissionGrantees Change { get; init; } = new();
+}
+
+public record DocumentPermissionGrantees
+{
+    [JsonPropertyName("users")]
+    public List<int> Users { get; init; } = [];
+
+    [JsonPropertyName("groups")]
+    public List<int> Groups { get; init; } = [];
 }
 
 /// <summary>
@@ -246,6 +268,14 @@ public record DocumentSummary
     [JsonPropertyName("original_file_name")]
     public string? OriginalFileName { get; init; }
 
+    [JsonPropertyName("owner")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Owner { get; init; }
+
+    [JsonPropertyName("permissions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DocumentPermissions? Permissions { get; init; }
+
     [JsonPropertyName("__search_hit__")]
     public SearchHit? SearchHit { get; init; }
 
@@ -276,6 +306,8 @@ public record DocumentSummary
             Added = result.Added,
             ArchiveSerialNumber = result.ArchiveSerialNumber,
             OriginalFileName = result.OriginalFileName,
+            Owner = result.Owner,
+            Permissions = result.Permissions,
             SearchHit = result.SearchHit
         };
     }

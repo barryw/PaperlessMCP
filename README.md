@@ -235,11 +235,12 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 | Tool | What it does |
 |------|--------------|
-| `paperless_documents_search` | Find documents with full-text search and filters |
-| `paperless_documents_get` | Get a document by ID with all metadata |
+| `paperless_documents_search` | Find documents with full-text search and filters; `fullPerms=true` includes permission grants |
+| `paperless_documents_get` | Get a document by ID with all metadata; `fullPerms=true` includes permission grants |
 | `paperless_documents_upload` | Upload a document (base64) |
 | `paperless_documents_upload_from_path` | Upload from a file path |
 | `paperless_documents_update` | Update title, tags, correspondent, etc. |
+| `paperless_documents_set_permissions` | Set owner or selected user/group view and change grants |
 | `paperless_documents_delete` | Delete a document (requires confirmation) |
 | `paperless_documents_bulk_update` | Update multiple documents at once |
 | `paperless_documents_download` | Get download, preview and thumbnail URLs; optionally inline tiny files as base64 |
@@ -249,6 +250,8 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 | `paperless_documents_reprocess` | Re-run OCR on a document |
 
 For bulk custom fields, use `operation="modify_custom_fields"` and `customFields={"add_custom_fields":{"5":"value"},"remove_custom_fields":[6]}`. The existing dry-run and `confirm` rules still apply.
+
+Permission lists omitted from `paperless_documents_set_permissions` stay unchanged. Pass `[]` to clear a selected list. Use `paperless_documents_get` with `fullPerms=true` to check results.
 
 </details>
 
