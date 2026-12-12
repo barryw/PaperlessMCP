@@ -55,7 +55,7 @@ public class PaperlessCompatibilityTests
             name = groupName,
             permissions = Array.Empty<string>()
         });
-        groupCreate.EnsureSuccessStatusCode();
+        Assert.True(groupCreate.IsSuccessStatusCode, await groupCreate.Content.ReadAsStringAsync());
         using var groupBody = await groupCreate.Content.ReadFromJsonAsync<JsonDocument>();
         var groupId = groupBody!.RootElement.GetProperty("id").GetInt32();
         try
