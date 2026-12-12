@@ -11,6 +11,7 @@ using Polly;
 using Polly.Extensions.Http;
 
 var useStdio = args.Contains("--stdio");
+var toolAllowlist = Environment.GetEnvironmentVariable("MCP_TOOL_ALLOWLIST");
 
 if (useStdio)
 {
@@ -38,7 +39,8 @@ if (useStdio)
         .WithToolsFromAssembly()
         .WithRequestFilters(filters => filters.AddListToolsFilter(
             next => async (context, cancellationToken) =>
-                NullableSchemaCompatibility.Apply(await next(context, cancellationToken).ConfigureAwait(false))));
+                NullableSchemaCompatibility.Apply(ToolVisibility.Apply(
+                    await next(context, cancellationToken).ConfigureAwait(false), toolAllowlist))));
 
     await builder.Build().RunAsync();
 }
@@ -65,7 +67,8 @@ else
         .WithToolsFromAssembly()
         .WithRequestFilters(filters => filters.AddListToolsFilter(
             next => async (context, cancellationToken) =>
-                NullableSchemaCompatibility.Apply(await next(context, cancellationToken).ConfigureAwait(false))));
+                NullableSchemaCompatibility.Apply(ToolVisibility.Apply(
+                    await next(context, cancellationToken).ConfigureAwait(false), toolAllowlist))));
 
     var app = builder.Build();
 

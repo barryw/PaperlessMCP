@@ -1033,6 +1033,23 @@ public class DocumentToolsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(5)]
+    [InlineData(-1)]
+    public async Task Update_WithStoragePath_SetsOrClearsPath(int storagePath)
+    {
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .WithJsonContent<JsonElement>(body => storagePath == -1
+                ? body.GetProperty("storage_path").ValueKind == JsonValueKind.Null
+                : body.GetProperty("storage_path").GetInt32() == storagePath)
+            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Invoice"));
+
+        using var json = JsonDocument.Parse(await DocumentTools.Update(_factory.Client, 1, storagePath: storagePath));
+
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData("[19]", new[] { 19 })]
     [InlineData("\"19,20\"", new[] { 19, 20 })]
     [InlineData("[]", new int[0])]

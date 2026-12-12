@@ -117,6 +117,46 @@ public class PaperlessCompatibilityTests
             Assert.Equal(name, (await client.GetStoragePathAsync(storagePath.Id))?.Name);
             Assert.Equal(name + " updated", (await client.UpdateStoragePathAsync(storagePath.Id,
                 new StoragePathUpdateRequest { Name = name + " updated" }))?.Name);
+
+            var createdWorkflow = await WorkflowTools.Create(client, name + " workflow",
+                JsonSerializer.SerializeToElement(new[] { new { type = 3 } }),
+                JsonSerializer.SerializeToElement(new[] { new { type = 1 } }));
+            using var createdResponse = JsonDocument.Parse(createdWorkflow);
+            Assert.True(createdResponse.RootElement.GetProperty("ok").GetBoolean(), createdWorkflow);
+            var created = createdResponse.RootElement.GetProperty("result");
+            var workflowId = created.GetProperty("id").GetInt32();
+            var actionId = created.GetProperty("actions")[0].GetProperty("id").GetInt32();
+            try
+            {
+                var listed = await WorkflowTools.List(client);
+                using var listResponse = JsonDocument.Parse(listed);
+                Assert.True(listResponse.RootElement.GetProperty("ok").GetBoolean(), listed);
+                Assert.Contains(listResponse.RootElement.GetProperty("result").EnumerateArray(),
+                    item => item.GetProperty("id").GetInt32() == workflowId);
+
+                var updatedWorkflow = await WorkflowTools.Update(client, workflowId,
+                    name: name + " fixed",
+                    actions: JsonSerializer.SerializeToElement(new[]
+                    {
+                        new { id = actionId, type = 1, assign_storage_path = storagePath.Id }
+                    }));
+                using var updateResponse = JsonDocument.Parse(updatedWorkflow);
+                Assert.True(updateResponse.RootElement.GetProperty("ok").GetBoolean(), updatedWorkflow);
+                var fetched = await WorkflowTools.Get(client, workflowId);
+                using var getResponse = JsonDocument.Parse(fetched);
+                Assert.True(getResponse.RootElement.GetProperty("ok").GetBoolean(), fetched);
+                var workflow = getResponse.RootElement.GetProperty("result");
+                Assert.Equal(name + " fixed", workflow.GetProperty("name").GetString());
+                Assert.False(workflow.GetProperty("enabled").GetBoolean());
+                Assert.Equal(storagePath.Id, workflow.GetProperty("actions")[0]
+                    .GetProperty("assign_storage_path").GetInt32());
+            }
+            finally
+            {
+                var deletedWorkflow = await WorkflowTools.Delete(client, workflowId, confirm: true);
+                using var deleteResponse = JsonDocument.Parse(deletedWorkflow);
+                Assert.True(deleteResponse.RootElement.GetProperty("ok").GetBoolean(), deletedWorkflow);
+            }
         }
         finally
         {

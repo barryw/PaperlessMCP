@@ -769,6 +769,26 @@ public class PaperlessClient
 
     #endregion
 
+    #region Workflows
+
+    public Task<ApiResult<PaginatedResult<JsonElement>>> GetWorkflowsAsync(int page = 1, int? pageSize = null, CancellationToken cancellationToken = default) =>
+        GetWithResultAsync<PaginatedResult<JsonElement>>(
+            $"api/workflows/?page={page}&page_size={GetEffectivePageSize(pageSize)}", cancellationToken);
+
+    public Task<ApiResult<JsonElement>> GetWorkflowAsync(int id, CancellationToken cancellationToken = default) =>
+        GetWithResultAsync<JsonElement>($"api/workflows/{id}/", cancellationToken);
+
+    public Task<ApiResult<JsonElement>> CreateWorkflowAsync(object request, CancellationToken cancellationToken = default) =>
+        PostWithResultAsync<JsonElement>("api/workflows/", request, cancellationToken);
+
+    public Task<ApiResult<JsonElement>> UpdateWorkflowAsync(int id, object request, CancellationToken cancellationToken = default) =>
+        PatchWithResultAsync<JsonElement>($"api/workflows/{id}/", request, cancellationToken);
+
+    public Task<ApiResult<bool>> DeleteWorkflowAsync(int id, CancellationToken cancellationToken = default) =>
+        DeleteWithResultAsync($"api/workflows/{id}/", cancellationToken);
+
+    #endregion
+
     #region Users and Groups
 
     public Task<ApiResult<PaginatedResult<PaperlessUser>>> GetUsersAsync(int page = 1, int? pageSize = null, CancellationToken cancellationToken = default) =>
