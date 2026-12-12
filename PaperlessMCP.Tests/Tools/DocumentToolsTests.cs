@@ -337,6 +337,40 @@ public class DocumentToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task Get_WithFullPerms_ExposesViewAndChangeGrants()
+    {
+        _factory.SetupGet("api/documents/1/?full_perms=true",
+            """{"id":1,"title":"Invoice","owner":2,"permissions":{"view":{"users":[2],"groups":[3]},"change":{"users":[],"groups":[4]}}}""");
+
+        var result = await DocumentTools.Get(_factory.Client, 1, fullPerms: true);
+
+        using var json = JsonDocument.Parse(result);
+        var document = json.RootElement.GetProperty("result");
+        document.GetProperty("owner").GetInt32().Should().Be(2);
+        document.GetProperty("permissions").GetProperty("view").GetProperty("groups")[0]
+            .GetInt32().Should().Be(3);
+        document.GetProperty("permissions").GetProperty("change").GetProperty("groups")[0]
+            .GetInt32().Should().Be(4);
+    }
+
+    [Fact]
+    public async Task Search_WithFullPerms_ExposesGrantsInSummaries()
+    {
+        _factory.MockHandler
+            .When(HttpMethod.Get, "https://paperless.example.com/api/documents/?page=1&page_size=25&full_perms=true")
+            .Respond("application/json",
+                """{"count":1,"results":[{"id":1,"title":"Invoice","owner":2,"permissions":{"view":{"users":[2],"groups":[3]},"change":{"users":[],"groups":[]}}}]}""");
+
+        var result = await DocumentTools.Search(_factory.Client, fullPerms: true);
+
+        using var json = JsonDocument.Parse(result);
+        var document = json.RootElement.GetProperty("result")[0];
+        document.GetProperty("owner").GetInt32().Should().Be(2);
+        document.GetProperty("permissions").GetProperty("view").GetProperty("groups")[0]
+            .GetInt32().Should().Be(3);
+    }
+
+    [Fact]
     public async Task Get_WhenDocumentNotFound_ReturnsError()
     {
         // Arrange
@@ -1153,6 +1187,72 @@ public class DocumentToolsTests : IDisposable
         var details = json.RootElement.GetProperty("error").GetProperty("details");
         details.GetProperty("status_code").GetInt32().Should().Be(403);
         details.GetProperty("response_body").GetString().Should().Contain("permission");
+    }
+
+    #endregion
+
+    #region Permission Tests
+
+    [Fact]
+    public async Task SetPermissions_SendsOnlySpecifiedGrantLists()
+    {
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .WithJsonContent<JsonElement>(json =>
+                json.GetProperty("owner").GetInt32() == 5 &&
+                json.GetProperty("set_permissions").GetProperty("view")
+                    .GetProperty("users").GetArrayLength() == 0 &&
+                !json.GetProperty("set_permissions").GetProperty("view").TryGetProperty("groups", out _) &&
+                json.GetProperty("set_permissions").GetProperty("change")
+                    .GetProperty("groups")[0].GetInt32() == 7 &&
+                !json.GetProperty("set_permissions").GetProperty("change").TryGetProperty("users", out _))
+            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Invoice"));
+
+        var result = await DocumentTools.SetPermissions(_factory.Client, 1,
+            owner: 5, viewUsers: [], changeGroups: [7]);
+
+        using var json = JsonDocument.Parse(result);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SetPermissions_OwnerOnly_DoesNotSendGrantObject()
+    {
+        _factory.MockHandler
+            .When(HttpMethod.Patch, "https://paperless.example.com/api/documents/1/")
+            .WithJsonContent<JsonElement>(json =>
+                json.GetProperty("owner").GetInt32() == 5 &&
+                !json.TryGetProperty("set_permissions", out _))
+            .Respond("application/json", TestFixtures.Documents.CreateDocumentJson(1, "Invoice"));
+
+        var result = await DocumentTools.SetPermissions(_factory.Client, 1, owner: 5);
+
+        using var json = JsonDocument.Parse(result);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SetPermissions_RejectsDuplicateIds()
+    {
+        var result = await DocumentTools.SetPermissions(_factory.Client, 1, viewUsers: [2, 2]);
+
+        using var json = JsonDocument.Parse(result);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeFalse();
+        json.RootElement.GetProperty("error").GetProperty("code").GetString().Should().Be("VALIDATION");
+    }
+
+    [Fact]
+    public async Task SetPermissions_WhenForbidden_ReportsUpstreamError()
+    {
+        _factory.SetupPatchWithError("api/documents/1/", HttpStatusCode.Forbidden,
+            """{"detail":"Permission denied"}""");
+
+        var result = await DocumentTools.SetPermissions(_factory.Client, 1, viewGroups: [7]);
+
+        using var json = JsonDocument.Parse(result);
+        json.RootElement.GetProperty("ok").GetBoolean().Should().BeFalse();
+        json.RootElement.GetProperty("error").GetProperty("details")
+            .GetProperty("status_code").GetInt32().Should().Be(403);
     }
 
     #endregion
