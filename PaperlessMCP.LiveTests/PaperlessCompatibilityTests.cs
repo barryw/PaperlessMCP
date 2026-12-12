@@ -50,14 +50,7 @@ public class PaperlessCompatibilityTests
         }
 
         var groupName = $"Compatibility group {Guid.NewGuid():N}";
-        using var groupCreate = await http.PostAsJsonAsync("api/groups/", new
-        {
-            name = groupName,
-            permissions = Array.Empty<string>()
-        });
-        Assert.True(groupCreate.IsSuccessStatusCode, await groupCreate.Content.ReadAsStringAsync());
-        using var groupBody = await groupCreate.Content.ReadFromJsonAsync<JsonDocument>();
-        var groupId = groupBody!.RootElement.GetProperty("id").GetInt32();
+        var groupId = await CreateGroupAsync(http, groupName);
         try
         {
             var groupsList = await UserGroupTools.ListGroups(client);
@@ -277,6 +270,19 @@ public class PaperlessCompatibilityTests
         http,
         Options.Create(new PaperlessOptions { BaseUrl = Required("PAPERLESS_TEST_URL") }),
         NullLogger<PaperlessClient>.Instance);
+
+    private static async Task<int> CreateGroupAsync(HttpClient http, string name)
+    {
+        using var body = new StringContent(JsonSerializer.Serialize(new
+        {
+            name,
+            permissions = Array.Empty<string>()
+        }), Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync("api/groups/", body);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        using var group = await response.Content.ReadFromJsonAsync<JsonDocument>();
+        return group!.RootElement.GetProperty("id").GetInt32();
+    }
 
     private static async Task<HttpClient> ConnectAsync()
     {
