@@ -318,7 +318,7 @@ For bulk custom fields, use `operation="modify_custom_fields"` and `customFields
 | `paperless_custom_fields_create` | Create a field (string, date, number, monetary, etc.) |
 | `paperless_custom_fields_update` | Update a field definition |
 | `paperless_custom_fields_delete` | Delete a field |
-| `paperless_custom_fields_assign` | Assign a field value to a document |
+| `paperless_custom_fields_assign` | Queue a field value assignment without changing other fields |
 
 </details>
 
@@ -350,6 +350,8 @@ Environment variables. That's it. No config files to manage.
 | `PAPERLESS_OUTBOX_DIR` | | `/home/mcp/outbox` | Directory `paperless_documents_export_to_outbox` writes into. Mount it as a shared volume or the exports are unreachable outside the container |
 | `MAX_INLINE_BASE64_BYTES` | | `12288` | Upper bound (in bytes) on the file size `paperless_documents_download` will inline as base64 when `returnBase64=true`. Kept small by default because base64 inflates the payload by ~4/3 and it must fit the model's tool-output budget; raise it if your client can handle larger inline files, or keep using `paperless_documents_export_to_outbox` for big files |
 | `PAPERLESS_MCP_MAX_INLINE_MB` | | — | Optional MiB limit for inline downloads (for example, `32` means 32 MiB). Valid positive values override `MAX_INLINE_BASE64_BYTES`; absent, invalid, or overflowing values leave the byte setting in effect |
+
+The server supports MCP `2026-07-28` over stdio and HTTP and still accepts older `2025-11-25` clients. By default, older HTTP clients retain sessions while newer clients use stateless requests.
 
 Aliases supported: `PAPERLESS_URL` and `PAPERLESS_TOKEN` also work if that's your style, and `OUTBOX_DIR` is accepted for `PAPERLESS_OUTBOX_DIR`.
 
