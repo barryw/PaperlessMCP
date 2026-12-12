@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Server;
 using PaperlessMCP.Client;
 using PaperlessMCP.Configuration;
@@ -53,10 +54,13 @@ else
         .AddMcpServer()
         .WithHttpTransport(options =>
         {
-            // Disable idle timeout completely - sessions should never be killed due to inactivity
-            // The SDK's IdleTrackingBackgroundService respects InfiniteTimeSpan to skip idle-based pruning
+            // Keep existing no-timeout behavior for legacy initialized sessions.
+#pragma warning disable MCP9006
             options.IdleTimeout = Timeout.InfiniteTimeSpan;
-            options.Stateless = stateless;
+#pragma warning restore MCP9006
+            options.SessionMode = stateless
+                ? HttpServerSessionMode.Stateless
+                : HttpServerSessionMode.StatefulForInitializeClients;
         })
         .WithToolsFromAssembly()
         .WithRequestFilters(filters => filters.AddListToolsFilter(
